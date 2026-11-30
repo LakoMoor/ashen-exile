@@ -80,6 +80,15 @@ impl Ui {
             texture: None,
         });
     }
+    /// Left-to-right gradient.
+    fn grad_h(&self, r: Rect, left: Color, right: Color) {
+        let v = |x: f32, y: f32, c: Color| Vertex::new(x * self.s, y * self.s, 0.0, 0.0, 0.0, c);
+        draw_mesh(&Mesh {
+            vertices: vec![v(r.x, r.y, left), v(r.x + r.w, r.y, right), v(r.x + r.w, r.y + r.h, right), v(r.x, r.y + r.h, left)],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            texture: None,
+        });
+    }
     /// Text with a dark drop shadow, for legibility over the scene.
     fn shadowed(&self, t: &str, x: f32, y: f32, size: f32, c: Color) {
         let w = self.width(t, size);
@@ -1201,10 +1210,18 @@ fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], pri
         let b = Rect::new(x, y + i as f32 * 27.0, w, 24.0);
         ui.rect(b, Color::new(0.12, 0.1, 0.09, 1.0));
         if let Some(it) = items.get(i) {
-            ui.text(&it.name, b.x + 6.0, b.y + 17.0, 15.0, rarity_color(it.rarity));
+            let rc = rarity_color(it.rarity);
+            // Rarity wash fading across the row, a small picture of the item, its name.
+            ui.grad_h(b, Color::new(rc.r * 0.2, rc.g * 0.2, rc.b * 0.24, 1.0), Color::new(0.12, 0.1, 0.09, 1.0));
+            let icon = Rect::new(b.x + 2.0, b.y + 1.0, 22.0, 22.0);
+            ui.rect(icon, Color::new(0.03, 0.03, 0.035, 1.0));
+            item_glyph(ui, icon, it);
+            ui.text(&it.name, b.x + 30.0, b.y + 17.0, 15.0, rc);
             if let Some(p) = price(it) {
-                let t = format!("{p} g");
-                ui.text(&t, b.x + b.w - ui.width(&t, 15.0) - 6.0, b.y + 17.0, 15.0, GOLD_TEXT);
+                let t = format!("{p}");
+                let tw = ui.width(&t, 15.0);
+                ui.text(&t, b.x + b.w - tw - 22.0, b.y + 17.0, 15.0, GOLD_TEXT);
+                coin(ui, vec2(b.x + b.w - 12.0, b.y + 12.0));
             }
             if b.contains(ui.mouse) {
                 ui.border(b, GOLD_TEXT);
@@ -1216,6 +1233,15 @@ fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], pri
         }
     }
     hit
+}
+
+/// A small gold coin with a rim and a stamped mark.
+fn coin(ui: &Ui, c: Vec2) {
+    let s = ui.s;
+    draw_circle(c.x * s, c.y * s, 6.5 * s, Color::new(0.45, 0.3, 0.08, 1.0));
+    draw_circle(c.x * s, c.y * s, 5.2 * s, Color::new(0.9, 0.7, 0.28, 1.0));
+    draw_circle((c.x - 1.4) * s, (c.y - 1.4) * s, 1.6 * s, Color::new(1.0, 0.92, 0.6, 0.9));
+    draw_poly(c.x * s, c.y * s, 4, 2.0 * s, 45.0, Color::new(0.55, 0.38, 0.1, 1.0));
 }
 
 fn show_tip(ui: &Ui, tip: Option<Item>) {
@@ -1252,7 +1278,10 @@ pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
     let ui = &ui.fit(820.0);
     let r = window(ui, 820.0, 540.0, if smith { "Brannoc, the Weaponsmith" } else { "Orla, the Trader" });
     let mut tip = None;
-    ui.text(&format!("Gold: {}", g.gold), r.x + r.w - 160.0, r.y + 34.0, 20.0, GOLD_TEXT);
+    let gold = format!("{}", g.gold);
+    let gw = ui.width(&gold, 20.0);
+    ui.text(&gold, r.x + r.w - 28.0 - gw - 22.0, r.y + r.h - 16.0, 20.0, GOLD_TEXT);
+    coin(ui, vec2(r.x + r.w - 38.0, r.y + r.h - 22.0));
     ui.text("Wares (click to buy)", r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
     ui.text("Your items (click to sell)", r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
     let stock = if smith { &g.smith_stock } else { &g.vendor_stock };
