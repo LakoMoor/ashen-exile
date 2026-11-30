@@ -79,8 +79,8 @@ impl View {
         let shake = vec3((time * 71.0).sin(), (time * 93.0).cos(), 0.0) * g.shake * 0.35;
         let focus = p3(camera, 0.6);
         let aspect = screen_width() / screen_height();
-        // Tall screens keep about 14 units across, so the hero is not lost in a sliver.
-        let top = (VIEW_HEIGHT / 2.0).max(7.0 / aspect);
+        // Tall screens keep about 12 units across, so the hero is not lost in a sliver.
+        let top = (VIEW_HEIGHT / 2.0).max(6.0 / aspect);
         // On a phone the controls cover the bottom, so the hero sits a little higher.
         let lift = if aspect < 0.95 { top * 0.12 } else { 0.0 };
         let right = vec3(1.0, 0.0, -1.0).normalize();
@@ -1244,7 +1244,8 @@ fn overlay(v: &View, g: &Game) {
             let name = rare_name(e.id);
             let size = 17.0 * v.zoom;
             let tw = label_width(&name, size);
-            shadowed(&name, top.x - tw / 2.0, top.y - 6.0 * v.zoom, size, rgb(250, 226, 96));
+            let x = (top.x - tw / 2.0).clamp(6.0, (screen_width() - tw - 6.0).max(6.0));
+            shadowed(&name, x, top.y - 6.0 * v.zoom, size, rgb(250, 226, 96));
         }
         if hovered == Some(e.id) {
             enemy_plate(e, g.enemies.iter().any(|b| b.kind == Kind::Boss && b.hp > 0.0));
