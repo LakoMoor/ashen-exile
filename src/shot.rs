@@ -54,7 +54,7 @@ impl Shot {
             "passives" => *panel = Panel::Passives,
             "character" => *panel = Panel::Character,
             "options" => *panel = Panel::Options,
-            "vendor" => *panel = Panel::Vendor,
+            "vendor" => { *panel = Panel::Vendor; g.gold = 120; }
             "stash" => *panel = Panel::Stash,
             "world" => *panel = Panel::Waypoint,
             "pause" => { g.enter_area(3); *paused = true; }

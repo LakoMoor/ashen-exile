@@ -1556,7 +1556,7 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
 }
 
 /// A column of item rows; returns the clicked row. `price` adds a gold figure.
-fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], price: &dyn Fn(&Item) -> Option<u32>, tip: &mut Option<Item>) -> Option<usize> {
+fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], price: &dyn Fn(&Item) -> Option<u32>, budget: u32, tip: &mut Option<Item>) -> Option<usize> {
     let mut hit = None;
     for i in 0..rows {
         let b = Rect::new(x, y + i as f32 * 27.0, w, 24.0);
@@ -1568,11 +1568,14 @@ fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], pri
             let icon = Rect::new(b.x + 2.0, b.y + 1.0, 22.0, 22.0);
             ui.rect(icon, Color::new(0.03, 0.03, 0.035, 1.0));
             item_glyph(ui, icon, it);
-            ui.text(&it.name, b.x + 30.0, b.y + 17.0, 15.0, rc);
+            // Wares the hero cannot afford are dimmed, their price in red.
+            let short = price(it).is_some_and(|p| p > budget);
+            let name_c = if short { Color::new(rc.r * 0.55, rc.g * 0.55, rc.b * 0.55, 1.0) } else { rc };
+            ui.text(&it.name, b.x + 30.0, b.y + 17.0, 15.0, name_c);
             if let Some(p) = price(it) {
                 let t = format!("{p}");
                 let tw = ui.width(&t, 15.0);
-                ui.text(&t, b.x + b.w - tw - 22.0, b.y + 17.0, 15.0, GOLD_TEXT);
+                ui.text(&t, b.x + b.w - tw - 22.0, b.y + 17.0, 15.0, if short { Color::new(0.85, 0.25, 0.2, 1.0) } else { GOLD_TEXT });
                 coin(ui, vec2(b.x + b.w - 12.0, b.y + 12.0));
             }
             if b.contains(ui.mouse) {
@@ -1634,9 +1637,9 @@ pub fn stash(ui: &Ui, g: &mut Game) {
     ui.text(&format!("Inventory  {} / {}", g.player.inventory.len(), crate::sim::INVENTORY_SIZE), r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
     // Two columns of the stash on the left half, scrolled to the newest items.
     let half = 30;
-    let a = item_column(ui, r.x + 24.0, r.y + 80.0, 182.0, 15, &g.stash[..g.stash.len().min(half / 2)], &none, &mut tip);
-    let b = item_column(ui, r.x + 212.0, r.y + 80.0, 182.0, 15, g.stash.get(15..).unwrap_or(&[]), &none, &mut tip).map(|i| i + 15);
-    let inv = item_column(ui, r.x + 424.0, r.y + 80.0, 372.0, 15, &g.player.inventory, &none, &mut tip);
+    let a = item_column(ui, r.x + 24.0, r.y + 80.0, 182.0, 15, &g.stash[..g.stash.len().min(half / 2)], &none, u32::MAX, &mut tip);
+    let b = item_column(ui, r.x + 212.0, r.y + 80.0, 182.0, 15, g.stash.get(15..).unwrap_or(&[]), &none, u32::MAX, &mut tip).map(|i| i + 15);
+    let inv = item_column(ui, r.x + 424.0, r.y + 80.0, 372.0, 15, &g.player.inventory, &none, u32::MAX, &mut tip);
     ui.text("Click an item to move it between stash and inventory.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
     show_tip(ui, tip);
     if let Some(i) = a.or(b) {
@@ -1658,8 +1661,8 @@ pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
     ui.text("Wares (click to buy)", r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
     ui.text("Your items (click to sell)", r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
     let stock = if smith { &g.smith_stock } else { &g.vendor_stock };
-    let buy = item_column(ui, r.x + 24.0, r.y + 80.0, 372.0, 15, stock, &|i| Some(buy_price(i)), &mut tip);
-    let sell = item_column(ui, r.x + 424.0, r.y + 80.0, 372.0, 15, &g.player.inventory, &|i| Some(sell_price(i)), &mut tip);
+    let buy = item_column(ui, r.x + 24.0, r.y + 80.0, 372.0, 15, stock, &|i| Some(buy_price(i)), g.gold, &mut tip);
+    let sell = item_column(ui, r.x + 424.0, r.y + 80.0, 372.0, 15, &g.player.inventory, &|i| Some(sell_price(i)), u32::MAX, &mut tip);
     ui.text("Stock changes each time you return to camp.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
     show_tip(ui, tip);
     if let Some(i) = buy {
