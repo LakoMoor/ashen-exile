@@ -110,7 +110,7 @@ impl Shot {
                 g.player.pos = g.level.arena() - d * 4.0 + d.perp() * 2.0;
                 let _ = neck;
             }
-            "fx" => {
+            "fx" | "fx_early" => {
                 g.enter_area(3);
                 g.enemies.clear();
                 g.player.pos = g.level.at(26.0).0;
@@ -143,6 +143,11 @@ impl Shot {
 
     /// Per-frame staging for moments too short to set up once.
     pub fn stage(&self, g: &mut Game) {
+        if self.scene == "fx_early" {
+            for f in &mut g.fx {
+                f.t = f.life * 0.18;
+            }
+        }
         if self.scene == "hit" && self.frames.get() >= 86 {
             for e in &mut g.enemies {
                 e.flash = 0.1 - (self.frames.get() - 86) as f32 * 0.016;

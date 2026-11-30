@@ -941,7 +941,17 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
             FxKind::Burst => {
                 // Layered fireball: white core, orange body, red rim, then smoke rising.
                 let grow = k.sqrt();
-                f.marks.ring(p3(fx.pos, 0.05), 0.0, fx.radius * (0.6 + grow * 0.5), alpha(rgb(24, 14, 10), 0.55 * a));
+                // A ring of fire racing out along the ground, then gone.
+                let wave = fx.radius * (0.3 + k.powf(0.4) * 1.0);
+                let fire_a = (1.0 - k).powi(2);
+                if fire_a > 0.02 {
+                    for i in 0..28u32 {
+                        let d = Vec2::from_angle(i as f32 / 28.0 * std::f32::consts::TAU + fx.pos.y);
+                        let at = p3(fx.pos + d * wave, 0.2 + hash(i + 80) * 0.15);
+                        let c = if i % 3 == 0 { rgb(255, 220, 140) } else { rgb(255, 120, 36) };
+                        f.glow.sprite(at, 0.28 + 0.15 * (1.0 - k), right, up, alpha(c, fire_a * 0.85));
+                    }
+                }
                 f.glow.sprite(p3(fx.pos, 0.9), fx.radius * (0.4 + grow * 0.9), right, up, alpha(rgb(200, 50, 16), a * 0.7));
                 f.glow.sprite(p3(fx.pos, 0.9), fx.radius * (0.3 + grow * 0.6), right, up, alpha(rgb(255, 140, 40), a * 0.9));
                 f.glow.sprite(p3(fx.pos, 0.9), fx.radius * 0.35 * (1.0 - k), right, up, alpha(rgb(255, 245, 210), a));
