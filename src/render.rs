@@ -1212,6 +1212,16 @@ fn overlay(v: &View, g: &Game) {
         draw_rectangle_lines(s.x - w / 2.0 - 8.0 * v.zoom, s.y - size, w + 16.0 * v.zoom, size * 1.35, 1.0, alpha(rgb(200, 170, 110), 0.7));
         label(name, s.x - w / 2.0, s.y + size * 0.1, size, rgb(236, 214, 160));
     }
+    // The enemy under the cursor gets a plate at the top of the screen, as in the genre.
+    let mouse = Vec2::from(mouse_position());
+    let hovered = g
+        .enemies
+        .iter()
+        .filter(|e| e.hp > 0.0 && e.kind != Kind::Boss)
+        .map(|e| (e, v.screen(e.pos, 0.9).distance(mouse)))
+        .filter(|(_, d)| *d < 46.0 * v.zoom)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(e, _)| e.id);
     for e in &g.enemies {
         let height = match e.kind {
             Kind::Boss => 5.4,
@@ -1219,15 +1229,25 @@ fn overlay(v: &View, g: &Game) {
             _ => 1.95,
         } * if e.rare.is_some() { 1.25 } else { 1.0 };
         let top = v.screen(e.pos, height);
-        if e.hp < e.max_hp && e.kind != Kind::Boss {
-            let w = 36.0 * v.zoom;
-            draw_rectangle(top.x - w / 2.0, top.y, w, 4.0 * v.zoom, alpha(BLACK, 0.7));
-            draw_rectangle(top.x - w / 2.0, top.y, w * (e.hp / e.max_hp).max(0.0), 4.0 * v.zoom, rgb(200, 50, 40));
+        let frac = (e.hp / e.max_hp).clamp(0.0, 1.0);
+        let rare = e.rare.is_some();
+        if (e.hp < e.max_hp || rare) && e.kind != Kind::Boss && e.hp > 0.0 {
+            let (w, h) = if rare { (64.0 * v.zoom, 6.0 * v.zoom) } else { (40.0 * v.zoom, 4.5 * v.zoom) };
+            let (x, y) = (top.x - w / 2.0, top.y);
+            draw_rectangle(x - 1.5, y - 1.5, w + 3.0, h + 3.0, alpha(BLACK, 0.85));
+            draw_rectangle(x, y, w * frac, h, rgb(168, 26, 20));
+            draw_rectangle(x, y, w * frac, h * 0.4, rgb(226, 70, 52));
+            let rim = if rare { rgb(212, 186, 90) } else { rgb(90, 76, 60) };
+            draw_rectangle_lines(x - 1.5, y - 1.5, w + 3.0, h + 3.0, 1.2, rim);
         }
-        if let Some(m) = e.rare {
-            let name = format!("{m:?}");
+        if rare {
+            let name = rare_name(e.id);
             let size = 17.0 * v.zoom;
-            label(&name, top.x - label_width(&name, size) / 2.0, top.y - 6.0, size, rgb(240, 220, 90));
+            let tw = label_width(&name, size);
+            shadowed(&name, top.x - tw / 2.0, top.y - 6.0 * v.zoom, size, rgb(250, 226, 96));
+        }
+        if hovered == Some(e.id) {
+            enemy_plate(e, g.enemies.iter().any(|b| b.kind == Kind::Boss && b.hp > 0.0));
         }
     }
     if g.area == crate::sim::TOWN {
@@ -1255,6 +1275,60 @@ fn overlay(v: &View, g: &Game) {
         } else {
             WHITE
         };
-        label(&t.text, p.x - 8.0, p.y, size * v.zoom, alpha(c, 1.0 - t.t));
+        let size = size * v.zoom * if t.crit { 1.0 + (1.0 - t.t).powi(6) * 0.4 } else { 1.0 };
+        let w = label_width(&t.text, size);
+        let a = 1.0 - t.t * t.t;
+        label(&t.text, p.x - w / 2.0 + 1.5, p.y + 1.5, size, alpha(BLACK, a * 0.85));
+        label(&t.text, p.x - w / 2.0, p.y, size, alpha(c, a));
+    }
+}
+
+fn shadowed(text: &str, x: f32, y: f32, size: f32, c: Color) {
+    label(text, x + 1.5, y + 1.5, size, alpha(BLACK, 0.85));
+    label(text, x, y, size, c);
+}
+
+fn kind_name(k: Kind) -> &'static str {
+    match k {
+        Kind::Skeleton => "Restless Bones",
+        Kind::Archer => "Hollow Bowman",
+        Kind::Brute => "Mire Brute",
+        Kind::Boss => "Vashra",
+    }
+}
+
+/// A rare monster's name, two grim words picked from its id.
+fn rare_name(id: u32) -> String {
+    const A: [&str; 12] = ["Gloom", "Ash", "Grave", "Blight", "Rot", "Dread", "Cinder", "Hollow", "Murk", "Bone", "Woe", "Pale"];
+    const B: [&str; 12] = ["Ripper", "Gnaw", "Maw", "Wail", "Spike", "Mangler", "Shroud", "Howl", "Rend", "Crawler", "Thorn", "Husk"];
+    format!("{} {}", A[(hash(id * 7 + 1) * 12.0) as usize % 12], B[(hash(id * 13 + 5) * 12.0) as usize % 12])
+}
+
+/// Name, kind and life of the enemy under the cursor, centred at the top.
+fn enemy_plate(e: &crate::sim::Enemy, boss: bool) {
+    let w = screen_width();
+    let k = screen_height() / 720.0;
+    let (pw, ph) = (300.0 * k, 16.0 * k);
+    let y = if boss { 96.0 * k } else { 22.0 * k };
+    let x = w / 2.0 - pw / 2.0;
+    let rare = e.rare.is_some();
+    let title = if rare { rare_name(e.id) } else { kind_name(e.kind).to_string() };
+    let size = 20.0 * k;
+    let tc = if rare { rgb(250, 226, 96) } else { rgb(236, 228, 214) };
+    draw_rectangle(x - 4.0 * k, y - 4.0 * k, pw + 8.0 * k, ph + 8.0 * k, alpha(BLACK, 0.8));
+    let frac = (e.hp / e.max_hp).clamp(0.0, 1.0);
+    draw_rectangle(x, y, pw * frac, ph, rgb(140, 20, 16));
+    draw_rectangle(x, y, pw * frac, ph * 0.35, rgb(200, 60, 44));
+    draw_rectangle_lines(x - 4.0 * k, y - 4.0 * k, pw + 8.0 * k, ph + 8.0 * k, 1.5 * k, rgb(150, 124, 80));
+    let tw = label_width(&title, size);
+    shadowed(&title, w / 2.0 - tw / 2.0, y + ph * 0.82, size * 0.85, tc);
+    let mut sub = kind_name(e.kind).to_string();
+    if let Some(m) = e.rare {
+        sub = format!("{sub}  ·  {m:?}");
+    }
+    if rare {
+        let ss = 15.0 * k;
+        let sw = label_width(&sub, ss);
+        shadowed(&sub, w / 2.0 - sw / 2.0, y + ph + 22.0 * k, ss, rgb(170, 160, 200));
     }
 }

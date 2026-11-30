@@ -80,7 +80,10 @@ impl Shot {
                 g.player.pos = g.level.at(26.0).0;
                 let at = g.player.pos;
                 for (k, kind) in [Kind::Skeleton, Kind::Archer, Kind::Brute, Kind::Skeleton].into_iter().enumerate() {
-                    g.spawn(kind, at + vec2(2.0 + k as f32 * 1.6, -1.5 + k as f32 * 1.6), None);
+                    g.spawn(kind, at + vec2(4.0 + k as f32 * 2.2, -3.5 + k as f32 * 2.2), if k == 2 { Some(Modifier::Burning) } else { None });
+                }
+                for e in &mut g.enemies {
+                    e.hp *= 0.6;
                 }
             }
             "exit" => {
