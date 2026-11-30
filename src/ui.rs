@@ -744,28 +744,88 @@ pub fn passives(ui: &Ui, g: &mut Game) {
     }
 }
 
+/// Bust of the armoured hero: cloak, pauldrons, helm with a visor slit and crest,
+/// drawn into an 84 x 60 frame.
+fn hero_bust(ui: &Ui, pr: Rect) {
+            let s = ui.s;
+            let q = |x: f32, y: f32| vec2(pr.x + x, pr.y + y) * s;
+            let steel = Color::new(0.7, 0.71, 0.74, 1.0);
+            let steel_d = Color::new(0.4, 0.41, 0.46, 1.0);
+            let red = Color::new(0.55, 0.12, 0.1, 1.0);
+            // Warm firelight behind.
+            draw_circle(q(42.0, 30.0).x, q(42.0, 30.0).y, 26.0 * s, Color::new(1.0, 0.5, 0.2, 0.12));
+            draw_triangle(q(8.0, 60.0), q(76.0, 60.0), q(42.0, 30.0), red);
+            draw_rectangle(q(24.0, 40.0).x, q(24.0, 40.0).y, 36.0 * s, 20.0 * s, Color::new(0.5, 0.5, 0.54, 1.0));
+            draw_triangle(q(30.0, 40.0), q(54.0, 40.0), q(42.0, 58.0), steel);
+            for x in [22.0f32, 62.0] {
+                draw_ellipse(q(x, 41.0).x, q(x, 41.0).y, 12.0 * s, 7.0 * s, 0.0, steel);
+                draw_ellipse(q(x, 43.0).x, q(x, 43.0).y, 10.0 * s, 4.5 * s, 0.0, steel_d);
+            }
+            draw_rectangle(q(34.0, 30.0).x, q(34.0, 30.0).y, 16.0 * s, 8.0 * s, steel_d);
+            draw_circle(q(42.0, 21.0).x, q(42.0, 21.0).y, 12.0 * s, steel);
+            draw_rectangle(q(30.0, 21.0).x, q(30.0, 21.0).y, 24.0 * s, 10.0 * s, steel);
+            draw_rectangle(q(33.0, 20.0).x, q(33.0, 20.0).y, 18.0 * s, 2.5 * s, Color::new(0.05, 0.04, 0.04, 1.0));
+            draw_rectangle(q(41.0, 20.0).x, q(41.0, 20.0).y, 2.0 * s, 10.0 * s, Color::new(0.05, 0.04, 0.04, 1.0));
+            draw_triangle(q(36.0, 10.0), q(48.0, 10.0), q(42.0, 0.5), Color::new(0.75, 0.14, 0.1, 1.0));
+            draw_rectangle(q(39.0, 3.0).x, q(39.0, 3.0).y, 6.0 * s, 8.0 * s, Color::new(0.75, 0.14, 0.1, 1.0));
+        }
+
 pub fn character(ui: &Ui, g: &Game) {
     let p = &g.player;
     let s = p.stats();
-    let r = window(ui, 420.0, 500.0, "Character");
-    let rows: [(&str, String); 12] = [
-        ("Level", p.level.to_string()),
-        ("Experience", format!("{} / {}", p.xp, p.xp_needed())),
-        ("Unspent passives", p.points.to_string()),
-        ("Life", format!("{:.0} / {:.0}", p.hp, s.max_hp)),
-        ("Mana", format!("{:.0} / {:.0}", p.mana, s.max_mana)),
-        ("Damage multiplier", format!("{:.0}%", s.damage * 100.0)),
-        ("Critical strike chance", format!("{:.1}%", s.crit)),
-        ("Armour", format!("{:.0}", s.armour)),
-        ("Life leech", format!("{:.0}%", s.leech)),
-        ("Mana regeneration", format!("{:.1} /s", s.mana_regen)),
-        ("Movement speed", format!("{:.2}", s.speed)),
-        ("Area of effect", format!("{:.0}%", s.area * 100.0)),
+    let r = window(ui, 440.0, 560.0, "Character");
+    // Header: portrait, name and class, experience bar.
+    let pr = Rect::new(r.x + 26.0, r.y + 56.0, 84.0, 60.0);
+    ui.rect(pr, Color::new(0.22, 0.07, 0.05, 1.0));
+    hero_bust(ui, pr);
+    ui.border(pr, Color::new(0.62, 0.48, 0.28, 1.0));
+    ui.text("Exile", pr.x + 100.0, pr.y + 22.0, 24.0, GOLD_TEXT);
+    ui.text(&format!("Level {} Exile", p.level), pr.x + 100.0, pr.y + 46.0, 18.0, DIM);
+    let xb = Rect::new(r.x + 26.0, pr.y + 72.0, r.w - 52.0, 10.0);
+    ui.rect(xb, Color::new(0.04, 0.04, 0.05, 1.0));
+    let frac = (p.xp as f32 / p.xp_needed().max(1) as f32).clamp(0.0, 1.0);
+    ui.grad(Rect::new(xb.x, xb.y, xb.w * frac, xb.h), Color::new(0.95, 0.85, 0.5, 1.0), Color::new(0.6, 0.45, 0.15, 1.0));
+    ui.border(xb, Color::new(0.4, 0.32, 0.2, 1.0));
+    ui.centered(&format!("{} / {} experience", p.xp, p.xp_needed()), xb.x + xb.w / 2.0, xb.y + 28.0, 15.0, DIM);
+    let red = Color::new(0.95, 0.4, 0.35, 1.0);
+    let blue = Color::new(0.5, 0.65, 1.0, 1.0);
+    let sections: [(&str, Vec<(&str, String, Color)>); 3] = [
+        ("Offence", vec![
+            ("Damage", format!("{:.0}%", s.damage * 100.0), WHITE),
+            ("Critical strike chance", format!("{:.1}%", s.crit), WHITE),
+            ("Area of effect", format!("{:.0}%", s.area * 100.0), WHITE),
+        ]),
+        ("Defence", vec![
+            ("Life", format!("{:.0} / {:.0}", p.hp, s.max_hp), red),
+            ("Armour", format!("{:.0}", s.armour), WHITE),
+            ("Life leech", format!("{:.0}%", s.leech), red),
+        ]),
+        ("Resources", vec![
+            ("Mana", format!("{:.0} / {:.0}", p.mana, s.max_mana), blue),
+            ("Mana regeneration", format!("{:.1} /s", s.mana_regen), blue),
+            ("Movement speed", format!("{:.2}", s.speed), WHITE),
+            ("Unspent passives", p.points.to_string(), GOLD_TEXT),
+        ]),
     ];
-    for (i, (k, v)) in rows.iter().enumerate() {
-        let y = r.y + 70.0 + i as f32 * 32.0;
-        ui.text(k, r.x + 30.0, y, 19.0, DIM);
-        ui.text(v, r.x + 270.0, y, 19.0, if i < 3 { GOLD_TEXT } else { WHITE });
+    let mut y = xb.y + 60.0;
+    for (title, rows) in sections.iter() {
+        // Section header between two gold rules.
+        let tw = ui.width(title, 18.0);
+        let cx = r.x + r.w / 2.0;
+        ui.rect(Rect::new(r.x + 26.0, y - 6.0, cx - tw / 2.0 - 12.0 - (r.x + 26.0), 1.0), Color::new(0.62, 0.48, 0.28, 0.8));
+        ui.rect(Rect::new(cx + tw / 2.0 + 12.0, y - 6.0, r.x + r.w - 26.0 - (cx + tw / 2.0 + 12.0), 1.0), Color::new(0.62, 0.48, 0.28, 0.8));
+        ui.centered(title, cx, y, 18.0, GOLD_TEXT);
+        y += 14.0;
+        for (k, (name, value, col)) in rows.iter().enumerate() {
+            let row = Rect::new(r.x + 26.0, y, r.w - 52.0, 26.0);
+            if k % 2 == 0 {
+                ui.rect(row, Color::new(1.0, 1.0, 1.0, 0.03));
+            }
+            ui.text(name, row.x + 8.0, row.y + 19.0, 17.0, DIM);
+            ui.text(value, row.x + row.w - ui.width(value, 17.0) - 8.0, row.y + 19.0, 17.0, *col);
+            y += 26.0;
+        }
+        y += 26.0;
     }
 }
 
@@ -1113,30 +1173,7 @@ pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, conf
         let pr = Rect::new(row.x + 10.0, row.y + 26.0, 84.0, 60.0);
         ui.rect(pr, Color::new(0.22 + 0.05 * (i % 3) as f32, 0.07, 0.05, 1.0));
         ui.border(pr, Color::new(0.35, 0.38, 0.5, 1.0));
-        // Bust of the armoured hero: cloak, pauldrons, helm with a visor slit and crest.
-        {
-            let s = ui.s;
-            let q = |x: f32, y: f32| vec2(pr.x + x, pr.y + y) * s;
-            let steel = Color::new(0.7, 0.71, 0.74, 1.0);
-            let steel_d = Color::new(0.4, 0.41, 0.46, 1.0);
-            let red = Color::new(0.55, 0.12, 0.1, 1.0);
-            // Warm firelight behind.
-            draw_circle(q(42.0, 30.0).x, q(42.0, 30.0).y, 26.0 * s, Color::new(1.0, 0.5, 0.2, 0.12));
-            draw_triangle(q(8.0, 60.0), q(76.0, 60.0), q(42.0, 30.0), red);
-            draw_rectangle(q(24.0, 40.0).x, q(24.0, 40.0).y, 36.0 * s, 20.0 * s, Color::new(0.5, 0.5, 0.54, 1.0));
-            draw_triangle(q(30.0, 40.0), q(54.0, 40.0), q(42.0, 58.0), steel);
-            for x in [22.0f32, 62.0] {
-                draw_ellipse(q(x, 41.0).x, q(x, 41.0).y, 12.0 * s, 7.0 * s, 0.0, steel);
-                draw_ellipse(q(x, 43.0).x, q(x, 43.0).y, 10.0 * s, 4.5 * s, 0.0, steel_d);
-            }
-            draw_rectangle(q(34.0, 30.0).x, q(34.0, 30.0).y, 16.0 * s, 8.0 * s, steel_d);
-            draw_circle(q(42.0, 21.0).x, q(42.0, 21.0).y, 12.0 * s, steel);
-            draw_rectangle(q(30.0, 21.0).x, q(30.0, 21.0).y, 24.0 * s, 10.0 * s, steel);
-            draw_rectangle(q(33.0, 20.0).x, q(33.0, 20.0).y, 18.0 * s, 2.5 * s, Color::new(0.05, 0.04, 0.04, 1.0));
-            draw_rectangle(q(41.0, 20.0).x, q(41.0, 20.0).y, 2.0 * s, 10.0 * s, Color::new(0.05, 0.04, 0.04, 1.0));
-            draw_triangle(q(36.0, 10.0), q(48.0, 10.0), q(42.0, 0.5), Color::new(0.75, 0.14, 0.1, 1.0));
-            draw_rectangle(q(39.0, 3.0).x, q(39.0, 3.0).y, 6.0 * s, 8.0 * s, Color::new(0.75, 0.14, 0.1, 1.0));
-        }
+        hero_bust(ui, pr);
         let act = (h.area.max(1) - 1) / AREAS_PER_ACT + 1;
         let lines = [
             format!("Level {} Exile", h.level),
