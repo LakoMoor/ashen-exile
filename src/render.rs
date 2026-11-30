@@ -665,7 +665,8 @@ fn characters(f: &mut Frame, g: &Game, time: f32, walking: bool) {
                     walk: p.walk * 2.2,
                     moving,
                     attack: if p.swing > 0.0 { 1.0 - p.swing / 0.2 } else { 0.0 },
-                    flash: p.flash > 0.0,
+                    flash: false,
+                    hurt: p.flash > 0.0,
                     chilled: false,
                 },
             );
@@ -702,6 +703,7 @@ fn characters(f: &mut Frame, g: &Game, time: f32, walking: bool) {
                 moving: if moving { 1.0 } else { 0.0 },
                 attack,
                 flash: e.flash > 0.0,
+                hurt: false,
                 chilled: e.chill > 0.0,
             },
         );
@@ -1145,7 +1147,7 @@ impl Renderer {
             models::hero(&mut frame.solid, &Pose {
                 at: p3(remote.pos, 0.0), dir: remote.facing, scale: 1.0,
                 walk: remote.walk * 2.2, moving: remote.moving,
-                attack: remote.attack, flash: false, chilled: false,
+                attack: remote.attack, flash: false, hurt: false, chilled: false,
             });
             frame.marks.ring(p3(remote.pos, 0.03), 0.5, 0.56, alpha(rgb(80, 180, 255), 0.8));
         }
@@ -1333,6 +1335,7 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
         moving: 0.0,
         attack,
         flash: false,
+        hurt: false,
         chilled: false,
     };
     crate::models::villager(b, false, &pose(v, 0.0));

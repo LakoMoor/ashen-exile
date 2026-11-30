@@ -15,6 +15,8 @@ pub struct Pose {
     pub attack: f32,
     /// Overrides every colour (hit flash).
     pub flash: bool,
+    /// Tints everything blood red (the hero taking a hit).
+    pub hurt: bool,
     pub chilled: bool,
 }
 
@@ -33,6 +35,8 @@ impl Rig<'_> {
     fn paint(&self, c: Color) -> Color {
         if self.p.flash {
             Color::new(1.0, 0.92, 0.85, 1.0)
+        } else if self.p.hurt {
+            Color::new(c.r * 0.65 + 0.33, c.g * 0.6 + 0.04, c.b * 0.6 + 0.03, 1.0)
         } else if self.p.chilled {
             Color::new(c.r * 0.55, c.g * 0.85, (c.b * 1.5 + 0.1).min(1.0), 1.0)
         } else {
