@@ -1089,12 +1089,15 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
 /// Drifting dust and embers around the hero.
 fn atmosphere(f: &mut Frame, g: &Game, time: f32, right: Vec3, up: Vec3, mist: &[Vec2]) {
     let c = g.player.pos;
+    // A tall phone view takes in far more of the rim, where the banks pile up
+    // into a grey wash, so they are thinner there.
+    let thick = if crate::touch::portrait() { 0.08 } else { 0.22 };
     for (i, &edge) in mist.iter().enumerate() {
         let i = i as u32;
         // Mist banks sit in fixed places along the edge and drift slowly.
         let p = edge + vec2((time * 0.13 + i as f32).sin(), (time * 0.1 + i as f32 * 2.0).cos()) * 1.2;
         if p.distance(c) < 20.0 {
-            f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(74, 80, 86), 0.22));
+            f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(74, 80, 86), thick));
         }
     }
     // Dust kicked up behind the hero's feet while running, more in a dodge roll.
