@@ -730,7 +730,6 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
     automap(v, g, time, vec2(w / 2.0, h / 2.0), 0.42, h.min(w * 1.4) / 720.0, true);
 }
 
-/// Corner minimap: the same automap, smaller, in a bronze-rimmed window at the top right.
 thread_local! {
     /// When the boss last woke, so her name can be announced once.
     static BOSS_WOKE: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
@@ -815,6 +814,7 @@ fn boss_splash(g: &Game) {
     }
 }
 
+/// Corner minimap: the same automap, smaller, in a bronze-rimmed window at the top right.
 pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
     let (w, h) = (screen_width(), screen_height());
     let size = (h * 0.24).min(w * 0.2);

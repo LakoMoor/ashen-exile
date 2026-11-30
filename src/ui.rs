@@ -243,7 +243,7 @@ const IRON: Color = Color::new(0.06, 0.05, 0.04, 1.0);
 
 /// Dark carved stone: a vertical gradient with worn speckle and darker edges.
 fn stone(ui: &Ui, r: Rect) {
-    ui.grad(r, Color::new(0.1, 0.09, 0.08, 0.98), Color::new(0.045, 0.04, 0.035, 0.98));
+    ui.grad(r, Color::new(0.1, 0.09, 0.08, 1.0), Color::new(0.045, 0.04, 0.035, 1.0));
     let n = ((r.w * r.h) / 340.0) as u32;
     for i in 0..n {
         let a = crate::mesh::hash(i * 3 + 11);
@@ -367,6 +367,72 @@ fn slot_box(ui: &Ui, b: Rect, tint: Option<Color>, hover: bool) {
 
 /// Drawn picture of an item, by slot, with the rarity in its gem or trim.
 /// The art varies by a hash of the name so two swords do not look alike.
+#[derive(Clone, Copy)]
+enum Ghost {
+    Helm,
+    Gloves,
+    Boots,
+    Belt,
+    Shield,
+    Sword,
+    Chest,
+    Ring,
+    Amulet,
+}
+
+/// A faint outline of what belongs in an empty equipment slot.
+fn slot_ghost(ui: &Ui, b: Rect, g: Ghost) {
+    let s = ui.s;
+    let k = b.w.min(b.h) * s / 40.0;
+    let (cx, cy) = ((b.x + b.w / 2.0) * s, (b.y + b.h / 2.0) * s);
+    let col = Color::new(0.5, 0.45, 0.38, 0.32);
+    let p = |x: f32, y: f32| vec2(cx + x * k, cy + y * k);
+    let w = 1.6 * k;
+    let ln = |a: Vec2, b: Vec2| draw_line(a.x, a.y, b.x, b.y, w, col);
+    let poly = |pts: &[(f32, f32)]| {
+        for i in 0..pts.len() {
+            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+            ln(p(a.0, a.1), p(b.0, b.1));
+        }
+    };
+    match g {
+        Ghost::Helm => {
+            poly(&[(-11.0, 8.0), (-12.0, -2.0), (-7.0, -10.0), (0.0, -12.0), (7.0, -10.0), (12.0, -2.0), (11.0, 8.0), (4.0, 8.0), (4.0, 0.0), (-4.0, 0.0), (-4.0, 8.0)]);
+        }
+        Ghost::Gloves => {
+            poly(&[(-7.0, 12.0), (-8.0, -2.0), (-11.0, -6.0), (-9.0, -8.0), (-5.0, -4.0), (-5.0, -12.0), (-2.0, -12.0), (-1.0, -5.0), (1.0, -13.0), (4.0, -12.0), (4.0, -4.0), (7.0, -10.0), (9.0, -9.0), (8.0, 12.0)]);
+        }
+        Ghost::Boots => {
+            poly(&[(-6.0, -12.0), (4.0, -12.0), (4.0, 4.0), (12.0, 7.0), (12.0, 12.0), (-6.0, 12.0)]);
+        }
+        Ghost::Belt => {
+            poly(&[(-16.0, -4.0), (16.0, -4.0), (16.0, 4.0), (-16.0, 4.0)]);
+            poly(&[(-4.0, -6.0), (4.0, -6.0), (4.0, 6.0), (-4.0, 6.0)]);
+        }
+        Ghost::Shield => {
+            poly(&[(-11.0, -13.0), (11.0, -13.0), (11.0, 2.0), (0.0, 14.0), (-11.0, 2.0)]);
+            ln(p(0.0, -13.0), p(0.0, 14.0));
+        }
+        Ghost::Sword => {
+            poly(&[(-2.0, -16.0), (0.0, -19.0), (2.0, -16.0), (2.0, 8.0), (-2.0, 8.0)]);
+            ln(p(-8.0, 8.0), p(8.0, 8.0));
+            ln(p(0.0, 8.0), p(0.0, 16.0));
+        }
+        Ghost::Chest => {
+            poly(&[(-6.0, -13.0), (-13.0, -10.0), (-16.0, -2.0), (-11.0, 0.0), (-10.0, 13.0), (10.0, 13.0), (11.0, 0.0), (16.0, -2.0), (13.0, -10.0), (6.0, -13.0), (0.0, -8.0)]);
+        }
+        Ghost::Ring => {
+            draw_circle_lines(cx, cy + 2.0 * k, 9.0 * k, w, col);
+            poly(&[(-3.0, -7.0), (0.0, -11.0), (3.0, -7.0)]);
+        }
+        Ghost::Amulet => {
+            ln(p(-9.0, -12.0), p(0.0, 2.0));
+            ln(p(9.0, -12.0), p(0.0, 2.0));
+            poly(&[(0.0, 2.0), (5.0, 7.0), (0.0, 12.0), (-5.0, 7.0)]);
+        }
+    }
+}
+
 fn item_glyph(ui: &Ui, b: Rect, it: &Item) {
     let c = rarity_color(it.rarity);
     let s = ui.s;
@@ -500,8 +566,12 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
         Rect::new(cx + 100.0, top + 30.0 + 4.0 * cell, 2.0 * cell, 2.0 * cell),
         Rect::new(cx - cell, top + 18.0 + 4.2 * cell, 2.0 * cell, cell * 0.8),
         Rect::new(cx + 100.0, top + 20.0, 2.0 * cell, 4.0 * cell),
-    ] {
-        slot_box(ui, b, None, false);
+    ]
+    .into_iter()
+    .zip([Ghost::Helm, Ghost::Gloves, Ghost::Boots, Ghost::Belt, Ghost::Shield])
+    {
+        slot_box(ui, b.0, None, false);
+        slot_ghost(ui, b.0, b.1);
     }
     for (k, b) in doll.iter().enumerate() {
         let item = g.player.equipped[k].clone();
@@ -512,7 +582,7 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
                 item_glyph(ui, *b, it);
                 if over { tip = Some((it.clone(), None)); }
             }
-            None => ui.centered(&format!("{:?}", SLOTS[k]), b.x + b.w / 2.0, b.y + b.h / 2.0 + 5.0, 13.0, Color::new(0.35, 0.33, 0.3, 1.0)),
+            None => slot_ghost(ui, *b, [Ghost::Sword, Ghost::Chest, Ghost::Ring, Ghost::Amulet][k.min(3)]),
         }
     }
     // Flask belt.
