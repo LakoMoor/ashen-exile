@@ -354,21 +354,43 @@ fn mousecap(p: Pen, x: f32, y: f32, button: usize) {
 fn flask(p: Pen, x: f32, kind: usize, charges: f32, active: bool, key: &str) {
     let fill = (charges / 3.0).clamp(0.0, 1.0);
     let liquid = if kind == 0 { rgb(214, 36, 26) } else { rgb(40, 92, 224) };
-    // Niche, neck, stopper, glass.
+    // Niche, then a round-bellied bottle: glass, liquid to its level, neck, cork.
     p.socket(x - 4.0, 998.0, 50.0, 108.0);
-    p.rect(x + 13.0, 1012.0, 16.0, 16.0, rgb(130, 116, 84));
-    p.circle(x + 21.0, 1010.0, 9.0, GOLD);
-    p.circle(x + 21.0, 1010.0, 4.0, rgb(60, 46, 24));
-    p.shade(x + 4.0, 1028.0, 34.0, 72.0, rgb(44, 40, 38), rgb(20, 18, 18));
-    let h = 68.0 * fill;
-    p.shade(x + 6.0, 1098.0 - h, 30.0, h, mix(liquid, WHITE, 0.25), mix(liquid, BLACK, 0.55));
-    p.rect(x + 10.0, 1032.0, 4.0, 64.0, alpha(WHITE, 0.28));
-    for y in [1030.0, 1096.0] {
-        p.line((x + 2.0, y), (x + 40.0, y), 5.0, BRONZE);
+    let (cx, cy, r) = (x + 21.0, 1070.0, 19.0);
+    let (neck_top, neck_w) = (1030.0, 12.0);
+    let glass = rgb(30, 28, 30);
+    p.circle(cx, cy, r + 2.5, rgb(90, 84, 76));
+    p.circle(cx, cy, r, glass);
+    p.rect(cx - neck_w / 2.0 - 2.0, neck_top, neck_w + 4.0, cy - r - neck_top + 6.0, rgb(90, 84, 76));
+    p.rect(cx - neck_w / 2.0, neck_top, neck_w, cy - r - neck_top + 8.0, glass);
+    // Liquid: horizontal slices of the belly and neck up to the fill height.
+    let bottom = cy + r;
+    let top = neck_top + 2.0;
+    let level = bottom - (bottom - top) * fill;
+    let mut y = bottom - 1.0;
+    while y > level {
+        let dy = y - cy;
+        let half = if dy.abs() < r { (r * r - dy * dy).sqrt() } else { 0.0 };
+        let half = if y < cy - r * 0.6 { half.max(neck_w / 2.0).min(if y < cy - r + 4.0 { neck_w / 2.0 } else { r }) } else { half };
+        let t = (bottom - y) / (bottom - top);
+        let c = mix(mix(liquid, BLACK, 0.45), mix(liquid, WHITE, 0.2), t);
+        p.rect(cx - half + 1.0, y - 2.0, (half - 1.0) * 2.0, 2.2, c);
+        y -= 2.0;
     }
+    if fill > 0.02 {
+        let dy = level - cy;
+        let half = if dy.abs() < r && level > cy - r + 4.0 { (r * r - dy * dy).sqrt() } else { neck_w / 2.0 };
+        p.line((cx - half + 2.0, level), (cx + half - 2.0, level), 1.5, alpha(mix(liquid, WHITE, 0.6), 0.9));
+    }
+    // Glass shine, a rim at the lip and the cork.
+    p.circle(cx - r * 0.4, cy - r * 0.35, r * 0.28, alpha(WHITE, 0.22));
+    p.rect(cx - r * 0.62, cy - r * 0.1, 3.0, r * 0.7, alpha(WHITE, 0.14));
+    p.rect(cx - neck_w / 2.0 - 3.0, neck_top - 2.0, neck_w + 6.0, 5.0, BRONZE);
+    p.shade(cx - neck_w / 2.0 + 1.0, neck_top - 16.0, neck_w - 2.0, 15.0, rgb(150, 112, 70), rgb(96, 68, 40));
+    p.circle(cx, neck_top - 16.0, neck_w / 2.0 - 1.0, rgb(160, 122, 80));
     if active {
         p.bevel(x - 4.0, 998.0, 50.0, 108.0);
-        glow(p, x + 21.0, 1062.0, 34.0, liquid);
+        glow(p, x + 21.0, 1070.0, 34.0, liquid);
     }
     keycap(p, x + 21.0, 1108.0, key);
 }
