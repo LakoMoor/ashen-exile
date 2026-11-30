@@ -1,0 +1,766 @@
+//! Combat HUD. Coordinates are written on a 2000x1125 sheet (the layout reference)
+//! and anchored to the screen edge or centre they belong to.
+use crate::render::{label, label_width};
+use crate::sim::*;
+use crate::ui::{Panel, Ui};
+use macroquad::models::{Mesh, Vertex};
+use macroquad::prelude::*;
+
+#[derive(Clone, Copy)]
+struct Pen {
+    o: Vec2,
+    k: f32,
+}
+
+#[derive(Clone, Copy)]
+enum Anchor {
+    TopLeft,
+    TopCenter,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+}
+
+fn pen(a: Anchor) -> Pen {
+    let (w, h) = (screen_width(), screen_height());
+    let k = (h / 1125.0).min(w / 2000.0);
+    let o = match a {
+        Anchor::TopLeft => vec2(0.0, 0.0),
+        Anchor::TopCenter => vec2(w / 2.0 - 1000.0 * k, 0.0),
+        Anchor::BottomLeft => vec2(0.0, h - 1125.0 * k),
+        Anchor::BottomCenter => vec2(w / 2.0 - 1000.0 * k, h - 1125.0 * k),
+        Anchor::BottomRight => vec2(w - 2000.0 * k, h - 1125.0 * k),
+    };
+    Pen { o, k }
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color::from_rgba(r, g, b, 255)
+}
+fn mix(a: Color, b: Color, t: f32) -> Color {
+    let t = t.clamp(0.0, 1.0);
+    Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t)
+}
+fn alpha(c: Color, a: f32) -> Color {
+    Color::new(c.r, c.g, c.b, a)
+}
+
+const BRONZE: Color = Color::new(0.50, 0.40, 0.25, 1.0);
+const GOLD: Color = Color::new(0.83, 0.69, 0.45, 1.0);
+const PARCHMENT: Color = Color::new(0.86, 0.82, 0.72, 1.0);
+const DIM: Color = Color::new(0.62, 0.58, 0.54, 1.0);
+
+fn vert(p: Vec2, c: Color) -> Vertex {
+    Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c)
+}
+
+impl Pen {
+    fn at(&self, x: f32, y: f32) -> Vec2 {
+        self.o + vec2(x, y) * self.k
+    }
+    fn mouse_in(&self, x: f32, y: f32, w: f32, h: f32) -> bool {
+        let p = self.at(x, y);
+        Rect::new(p.x, p.y, w * self.k, h * self.k).contains(Vec2::from(mouse_position()))
+    }
+    fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: Color) {
+        let p = self.at(x, y);
+        draw_rectangle(p.x, p.y, w * self.k, h * self.k, c);
+    }
+    /// Vertical gradient.
+    fn shade(&self, x: f32, y: f32, w: f32, h: f32, top: Color, bottom: Color) {
+        let v = vec![
+            vert(self.at(x, y), top),
+            vert(self.at(x + w, y), top),
+            vert(self.at(x + w, y + h), bottom),
+            vert(self.at(x, y + h), bottom),
+        ];
+        draw_mesh(&Mesh { vertices: v, indices: vec![0, 1, 2, 0, 2, 3], texture: None });
+    }
+    fn line(&self, a: (f32, f32), b: (f32, f32), w: f32, c: Color) {
+        let (a, b) = (self.at(a.0, a.1), self.at(b.0, b.1));
+        draw_line(a.x, a.y, b.x, b.y, w * self.k, c);
+    }
+    fn tri(&self, a: (f32, f32), b: (f32, f32), c: (f32, f32), col: Color) {
+        draw_triangle(self.at(a.0, a.1), self.at(b.0, b.1), self.at(c.0, c.1), col);
+    }
+    fn circle(&self, x: f32, y: f32, r: f32, c: Color) {
+        let p = self.at(x, y);
+        draw_circle(p.x, p.y, r * self.k, c);
+    }
+    fn hoop(&self, x: f32, y: f32, r: f32, w: f32, c: Color) {
+        let p = self.at(x, y);
+        draw_circle_lines(p.x, p.y, r * self.k, w * self.k, c);
+    }
+    fn text(&self, t: &str, x: f32, y: f32, size: f32, c: Color) {
+        let p = self.at(x, y);
+        let s = size * self.k;
+        label(t, p.x + 1.5 * self.k, p.y + 1.5 * self.k, s, alpha(BLACK, c.a * 0.85));
+        label(t, p.x, p.y, s, c);
+    }
+    fn centered(&self, t: &str, x: f32, y: f32, size: f32, c: Color) {
+        self.text(t, x - label_width(t, size * self.k) / self.k / 2.0, y, size, c);
+    }
+    /// Carved stone plate with a metal rim.
+    fn plate(&self, x: f32, y: f32, w: f32, h: f32) {
+        self.rect(x - 4.0, y - 4.0, w + 8.0, h + 8.0, rgb(12, 11, 10));
+        self.shade(x, y, w, h, rgb(66, 61, 54), rgb(28, 26, 24));
+        // Chiselled speckle.
+        for i in 0..(w * h / 260.0) as u32 {
+            let a = crate::mesh::hash(i * 3 + x as u32);
+            let b = crate::mesh::hash(i * 3 + 1 + y as u32);
+            let light = i % 2 == 0;
+            let c = if light { alpha(rgb(150, 138, 118), 0.16) } else { alpha(BLACK, 0.35) };
+            self.rect(x + a * (w - 5.0), y + b * (h - 3.0), 3.0 + a * 3.0, 2.0, c);
+        }
+        self.bevel(x, y, w, h);
+        for (cx, cy) in [(x + 7.0, y + 7.0), (x + w - 7.0, y + 7.0), (x + 7.0, y + h - 7.0), (x + w - 7.0, y + h - 7.0)] {
+            self.circle(cx, cy, 3.2, rgb(16, 14, 12));
+            self.circle(cx - 0.6, cy - 0.6, 2.2, BRONZE);
+        }
+    }
+    fn bevel(&self, x: f32, y: f32, w: f32, h: f32) {
+        let (hi, lo) = (rgb(132, 114, 82), rgb(14, 12, 10));
+        self.line((x, y), (x + w, y), 3.0, hi);
+        self.line((x, y), (x, y + h), 3.0, hi);
+        self.line((x, y + h), (x + w, y + h), 3.0, lo);
+        self.line((x + w, y), (x + w, y + h), 3.0, lo);
+    }
+    /// Recessed square for an icon.
+    fn socket(&self, x: f32, y: f32, w: f32, h: f32) {
+        self.rect(x - 3.0, y - 3.0, w + 6.0, h + 6.0, BRONZE);
+        self.rect(x - 1.5, y - 1.5, w + 3.0, h + 3.0, rgb(10, 9, 8));
+        self.shade(x, y, w, h, rgb(22, 20, 19), rgb(40, 36, 32));
+    }
+    /// Curling ornament made of shrinking strokes.
+    fn scroll(&self, x: f32, y: f32, r: f32, dir: f32, c: Color) {
+        let mut prev = (x + r * dir, y);
+        for i in 1..26 {
+            let t = i as f32 / 25.0;
+            let a = t * 4.6;
+            let rr = r * (1.0 - t * 0.78);
+            let next = (x + a.cos() * rr * dir, y + a.sin() * rr);
+            self.line(prev, next, 5.0 * (1.0 - t) + 1.5, c);
+            prev = next;
+        }
+    }
+}
+
+/// Glass sphere with liquid up to `frac`, lit from the upper left.
+fn orb(p: Pen, cx: f32, cy: f32, r: f32, frac: f32, color: Color) {
+    const ROWS: usize = 36;
+    const COLS: usize = 24;
+    let level = 1.0 - 2.0 * frac.clamp(0.0, 1.0);
+    let light = vec3(-0.45, -0.6, 0.66).normalize();
+    let mut vertices = vec![];
+    let mut indices: Vec<u16> = vec![];
+    for row in 0..=ROWS {
+        let ny = -1.0 + 2.0 * row as f32 / ROWS as f32;
+        let half = (1.0 - ny * ny).max(0.0).sqrt();
+        for col in 0..=COLS {
+            let nx = half * (-1.0 + 2.0 * col as f32 / COLS as f32);
+            let n = vec3(nx, ny, (1.0 - nx * nx - ny * ny).max(0.0).sqrt());
+            let diff = n.dot(light).max(0.0);
+            let spec = diff.powf(28.0);
+            let swirl = ((nx * 7.0 + (ny * 5.0).sin() * 2.0 + get_time() as f32 * 0.7).sin() * 0.5 + 0.5) * 0.14;
+            let base = if ny >= level {
+                mix(BLACK, color, 0.28 + diff * 0.72 + swirl)
+            } else {
+                mix(rgb(8, 7, 8), rgb(60, 56, 60), diff * 0.7)
+            };
+            vertices.push(vert(p.at(cx + nx * r, cy + ny * r), mix(base, WHITE, spec * 0.7)));
+        }
+    }
+    for row in 0..ROWS {
+        for col in 0..COLS {
+            let a = (row * (COLS + 1) + col) as u16;
+            let b = a + COLS as u16 + 1;
+            indices.extend([a, a + 1, b + 1, a, b + 1, b]);
+        }
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+}
+
+/// Metal collar around a globe, with a segmented arc.
+fn collar(p: Pen, cx: f32, cy: f32, r: f32, mirror: f32, segment: Color, filled: f32) {
+    p.hoop(cx, cy, r + 8.0, 18.0, rgb(24, 21, 18));
+    p.hoop(cx, cy, r + 2.0, 4.0, BRONZE);
+    p.hoop(cx, cy, r + 17.0, 4.0, rgb(112, 94, 64));
+    const N: usize = 22;
+    for i in 0..N {
+        // From the bottom, up the inner side, to the top.
+        let a = 1.35 - (i as f32 / N as f32) * 3.0;
+        let d = vec2(a.cos() * mirror, a.sin());
+        let on = (i as f32 + 0.5) / N as f32 <= filled;
+        p.line(
+            (cx + d.x * (r + 5.0), cy + d.y * (r + 5.0)),
+            (cx + d.x * (r + 14.0), cy + d.y * (r + 14.0)),
+            8.0,
+            if on { segment } else { rgb(46, 40, 34) },
+        );
+    }
+}
+
+/// Weathered figure holding the globe.
+fn statue(p: Pen, x: f32, m: f32) {
+    let stone = rgb(70, 64, 56);
+    let lit = rgb(118, 108, 92);
+    let at = |dx: f32, y: f32| (x + dx * m, y);
+    // Rock base.
+    p.tri(at(-45.0, 1125.0), at(40.0, 1125.0), at(-30.0, 1030.0), rgb(30, 28, 25));
+    p.tri(at(-45.0, 1125.0), at(-30.0, 1030.0), at(-55.0, 1050.0), rgb(48, 44, 39));
+    // Body, head, raised arm.
+    p.line(at(-8.0, 1060.0), at(8.0, 990.0), 26.0, stone);
+    p.line(at(-14.0, 1058.0), at(2.0, 988.0), 7.0, lit);
+    p.line(at(8.0, 990.0), at(4.0, 945.0), 30.0, stone);
+    p.circle(x + 8.0 * m, 925.0, 15.0, stone);
+    p.circle(x + 5.0 * m, 920.0, 8.0, lit);
+    p.line(at(12.0, 955.0), at(48.0, 928.0), 11.0, stone);
+    p.line(at(48.0, 928.0), at(66.0, 944.0), 8.0, lit);
+    p.line(at(-8.0, 952.0), at(-28.0, 995.0), 11.0, stone);
+    p.line(at(-8.0, 1060.0), at(-26.0, 1112.0), 14.0, stone);
+    p.line(at(2.0, 1062.0), at(22.0, 1118.0), 14.0, stone);
+    p.scroll(x - 26.0 * m, 950.0, 20.0, m, rgb(88, 76, 56));
+    p.scroll(x + 22.0 * m, 1085.0, 26.0, -m, rgb(104, 88, 60));
+}
+
+fn glow(p: Pen, x: f32, y: f32, r: f32, c: Color) {
+    for i in (1..=7).rev() {
+        p.circle(x, y, r * i as f32 / 7.0, alpha(c, 0.09));
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Icon {
+    Skill(usize),
+    Dodge,
+    Passives,
+    Gems,
+    Rage,
+    Chill,
+}
+
+fn icon(p: Pen, kind: Icon, x: f32, y: f32, w: f32) {
+    let (cx, cy, k) = (x + w / 2.0, y + w / 2.0, w / 52.0);
+    let (back, hot) = match kind {
+        Icon::Skill(STRIKE) => (rgb(74, 50, 26), rgb(255, 214, 150)),
+        Icon::Skill(FIREBALL) => (rgb(96, 36, 10), rgb(255, 140, 40)),
+        Icon::Skill(NOVA) => (rgb(18, 40, 110), rgb(120, 210, 255)),
+        Icon::Skill(_) => (rgb(24, 72, 24), rgb(140, 250, 110)),
+        Icon::Dodge => (rgb(56, 48, 40), rgb(230, 220, 190)),
+        Icon::Passives => (rgb(60, 24, 90), rgb(206, 130, 255)),
+        Icon::Gems => (rgb(12, 52, 74), rgb(90, 220, 230)),
+        Icon::Rage => (rgb(90, 16, 12), rgb(255, 110, 80)),
+        Icon::Chill => (rgb(18, 50, 90), rgb(170, 230, 255)),
+    };
+    p.shade(x, y, w, w, mix(back, BLACK, 0.45), back);
+    glow(p, cx, cy, w * 0.46, hot);
+    let l = |a: (f32, f32), b: (f32, f32), t: f32, c: Color| {
+        p.line((cx + a.0 * k, cy + a.1 * k), (cx + b.0 * k, cy + b.1 * k), t * k, c)
+    };
+    let white = rgb(255, 248, 230);
+    match kind {
+        Icon::Skill(STRIKE) => {
+            for i in 0..12 {
+                let a = -2.6 + i as f32 * 0.17;
+                let b = a + 0.19;
+                l((a.cos() * 18.0, a.sin() * 18.0 + 6.0), (b.cos() * 18.0, b.sin() * 18.0 + 6.0), 1.0 + i as f32 * 0.45, hot);
+            }
+            l((-14.0, 16.0), (14.0, -14.0), 4.0, white);
+            l((-16.0, 8.0), (-6.0, 18.0), 3.0, GOLD);
+        }
+        Icon::Skill(FIREBALL) => {
+            for (dx, dy, t) in [(-8.0, 0.0, 5.0), (0.0, 8.0, 5.0), (-4.0, 4.0, 8.0)] {
+                l((-18.0 + dx * 0.3, 18.0 + dy * 0.3), (4.0 + dx, -4.0 + dy), t, alpha(hot, 0.8));
+            }
+            p.circle(cx + 5.0 * k, cy - 5.0 * k, 11.0 * k, hot);
+            p.circle(cx + 7.0 * k, cy - 7.0 * k, 5.5 * k, white);
+        }
+        Icon::Skill(NOVA) | Icon::Chill => {
+            for i in 0..6 {
+                let d = Vec2::from_angle(i as f32 * 1.047) * 19.0;
+                l((0.0, 0.0), (d.x, d.y), 2.5, hot);
+                let m = d * 0.6;
+                let s = d.perp() * 0.22;
+                l((m.x, m.y), (m.x + s.x + d.x * 0.15, m.y + s.y + d.y * 0.15), 2.0, white);
+                l((m.x, m.y), (m.x - s.x + d.x * 0.15, m.y - s.y + d.y * 0.15), 2.0, white);
+            }
+            p.circle(cx, cy, 4.5 * k, white);
+        }
+        Icon::Skill(_) => {
+            l((-16.0, -14.0), (2.0, -16.0), 3.0, hot);
+            l((2.0, -16.0), (12.0, -4.0), 5.0, hot);
+            l((12.0, -4.0), (13.0, 12.0), 8.0, white);
+            for dx in [-18.0, -9.0, 8.0, 17.0] {
+                l((3.0 + dx * 0.4, 16.0), (3.0 + dx, 9.0 - dx.abs() * 0.2), 2.5, hot);
+            }
+        }
+        Icon::Dodge => {
+            for (dx, dy) in [(-8.0, 5.0), (8.0, -7.0)] {
+                p.circle(cx + dx * k, cy + dy * k, 7.0 * k, white);
+                p.circle(cx + (dx - 2.0) * k, cy + (dy + 9.0) * k, 4.5 * k, white);
+            }
+        }
+        Icon::Passives => {
+            let pts = [(0.0, 0.0), (-14.0, -10.0), (14.0, -10.0), (-10.0, 14.0), (12.0, 13.0), (0.0, -18.0)];
+            for q in &pts[1..] {
+                l((0.0, 0.0), *q, 2.0, hot);
+            }
+            for q in pts {
+                p.circle(cx + q.0 * k, cy + q.1 * k, 4.0 * k, white);
+            }
+        }
+        Icon::Gems => {
+            p.tri((cx, cy - 18.0 * k), (cx - 14.0 * k, cy), (cx + 14.0 * k, cy), white);
+            p.tri((cx, cy + 18.0 * k), (cx - 14.0 * k, cy), (cx + 14.0 * k, cy), hot);
+        }
+        Icon::Rage => {
+            for i in 0..9 {
+                let d = Vec2::from_angle(i as f32 * 0.698 + 0.2) * 20.0;
+                l((d.x * 0.25, d.y * 0.25), (d.x, d.y), 3.0, hot);
+            }
+            p.circle(cx, cy, 6.0 * k, white);
+        }
+    }
+}
+
+/// Used by the gem window, which lays itself out in UI units.
+pub fn skill_icon(ui: &Ui, i: usize, r: Rect) {
+    let p = Pen { o: Vec2::ZERO, k: ui.s };
+    p.socket(r.x, r.y, r.w, r.h);
+    icon(p, Icon::Skill(i), r.x, r.y, r.w);
+}
+
+fn cooldown(p: Pen, x: f32, y: f32, w: f32, left: f32, total: f32) {
+    if left > 0.0 {
+        let f = (left / total).min(1.0);
+        p.rect(x, y, w, w * f, alpha(BLACK, 0.72));
+        p.line((x, y + w * f), (x + w, y + w * f), 2.0, alpha(GOLD, 0.8));
+    }
+}
+
+fn keycap(p: Pen, x: f32, y: f32, key: &str) {
+    p.rect(x - 13.0, y - 9.0, 26.0, 19.0, rgb(14, 12, 11));
+    p.bevel(x - 13.0, y - 9.0, 26.0, 19.0);
+    p.centered(key, x, y + 7.0, 19.0, PARCHMENT);
+}
+
+/// Little mouse with one button highlighted (0 left, 1 middle, 2 right).
+fn mousecap(p: Pen, x: f32, y: f32, button: usize) {
+    p.rect(x - 8.0, y - 10.0, 16.0, 21.0, rgb(14, 12, 11));
+    p.rect(x - 6.0, y - 8.0, 12.0, 17.0, rgb(150, 142, 126));
+    p.rect(x - 6.0 + button as f32 * 4.0, y - 8.0, 4.0, 7.0, rgb(250, 196, 80));
+}
+
+fn flask(p: Pen, x: f32, kind: usize, charges: f32, active: bool, key: &str) {
+    let fill = (charges / 3.0).clamp(0.0, 1.0);
+    let liquid = if kind == 0 { rgb(214, 36, 26) } else { rgb(40, 92, 224) };
+    // Niche, neck, stopper, glass.
+    p.socket(x - 4.0, 998.0, 50.0, 108.0);
+    p.rect(x + 13.0, 1012.0, 16.0, 16.0, rgb(130, 116, 84));
+    p.circle(x + 21.0, 1010.0, 9.0, GOLD);
+    p.circle(x + 21.0, 1010.0, 4.0, rgb(60, 46, 24));
+    p.shade(x + 4.0, 1028.0, 34.0, 72.0, rgb(44, 40, 38), rgb(20, 18, 18));
+    let h = 68.0 * fill;
+    p.shade(x + 6.0, 1098.0 - h, 30.0, h, mix(liquid, WHITE, 0.25), mix(liquid, BLACK, 0.55));
+    p.rect(x + 10.0, 1032.0, 4.0, 64.0, alpha(WHITE, 0.28));
+    for y in [1030.0, 1096.0] {
+        p.line((x + 2.0, y), (x + 40.0, y), 5.0, BRONZE);
+    }
+    if active {
+        p.bevel(x - 4.0, 998.0, 50.0, 108.0);
+        glow(p, x + 21.0, 1062.0, 34.0, liquid);
+    }
+    keycap(p, x + 21.0, 1108.0, key);
+}
+
+struct Slot {
+    x: f32,
+    y: f32,
+    skill: Option<usize>,
+}
+
+const SLOT: f32 = 44.0;
+
+/// True when the pointer is over a HUD block, so the click is not a move order.
+pub fn over_hud() -> bool {
+    pen(Anchor::BottomLeft).mouse_in(0.0, 900.0, 520.0, 225.0)
+        || pen(Anchor::BottomRight).mouse_in(1480.0, 905.0, 520.0, 220.0)
+        || pen(Anchor::TopLeft).mouse_in(0.0, 0.0, 190.0, 100.0)
+}
+
+/// Draws the HUD and returns a window the player asked for by clicking it,
+/// plus a flag when the map button was clicked.
+pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
+    let pl = &g.player;
+    let st = pl.stats();
+    let mut open = None;
+    let mut map_click = false;
+    let mut tip: Option<(String, Vec<String>)> = None;
+
+    // Top left: things waiting for the player.
+    let tl = pen(Anchor::TopLeft);
+    let notices = [
+        (Icon::Passives, 14.0, pl.points as usize, Panel::Passives, "Unspent passive points"),
+        (Icon::Gems, 117.0, pl.gems.len(), Panel::Gems, "Spare support gems"),
+    ];
+    for (kind, x, count, panel, name) in notices {
+        if count == 0 {
+            continue;
+        }
+        tl.socket(x, 12.0, 54.0, 54.0);
+        icon(tl, kind, x, 12.0, 54.0);
+        tl.rect(x + 4.0, 72.0, 46.0, 18.0, rgb(10, 9, 8));
+        tl.rect(x + 7.0, 74.0, 40.0, 14.0, if kind == Icon::Passives { rgb(150, 28, 22) } else { rgb(20, 20, 24) });
+        tl.centered(&count.to_string(), x + 27.0, 88.0, 20.0, WHITE);
+        if tl.mouse_in(x, 12.0, 54.0, 78.0) {
+            tip = Some((name.into(), vec!["Click to open".into()]));
+            if ui.left {
+                open = Some(panel);
+            }
+        }
+    }
+
+    // Area tag under the notices.
+    let tag = format!("AREA {} — {}", g.area, area_name(g.area));
+    tl.text(&tag, 14.0, 114.0, 18.0, alpha(PARCHMENT, 0.85));
+
+    // Map button under the area tag (top left).
+    let map_btn = tl.mouse_in(14.0, 124.0, 66.0, 40.0);
+    tl.socket(14.0, 124.0, 66.0, 40.0);
+    tl.centered("MAP", 47.0, 150.0, 20.0, if map { GOLD } else { DIM });
+    if map_btn {
+        tip = Some(("Map".into(), vec![if map { "Click to close" } else { "Click to open" }.into()]));
+        if ui.left {
+            map_click = true;
+        }
+    }
+
+    // Party members on the left: name, level and a life bar, as in an action RPG party frame.
+    for (i, m) in crate::online::party().iter().take(5).enumerate() {
+        let y = 180.0 + i as f32 * 46.0;
+        tl.rect(14.0, y, 170.0, 40.0, alpha(BLACK, 0.6));
+        let name = if m.leader { format!("{} *", m.name) } else { m.name.clone() };
+        tl.text(&name, 20.0, y + 16.0, 15.0, if m.area == g.area { PARCHMENT } else { DIM });
+        tl.text(&format!("{}", m.level), 160.0, y + 16.0, 15.0, GOLD);
+        tl.rect(20.0, y + 24.0, 158.0, 9.0, rgb(40, 8, 8));
+        tl.rect(20.0, y + 24.0, 158.0 * m.life, 9.0, rgb(190, 30, 24));
+    }
+
+    // Boss bar.
+    let tc = pen(Anchor::TopCenter);
+    if let Some(b) = g.enemies.iter().find(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle)) {
+        let frac = (b.hp / b.max_hp).clamp(0.0, 1.0);
+        tc.rect(600.0, 36.0, 800.0, 50.0, rgb(10, 9, 8));
+        tc.shade(620.0, 44.0, 760.0 * frac, 34.0, rgb(122, 24, 30), rgb(64, 10, 16));
+        tc.line((620.0, 44.0), (620.0 + 760.0 * frac, 44.0), 2.0, rgb(190, 70, 70));
+        for y in [38.0, 84.0] {
+            tc.line((598.0, y), (1402.0, y), 5.0, BRONZE);
+            tc.line((612.0, y + if y < 50.0 { 5.0 } else { -5.0 }), (1388.0, y + if y < 50.0 { 5.0 } else { -5.0 }), 1.5, rgb(110, 90, 56));
+        }
+        for (x, m) in [(600.0, 1.0), (1400.0, -1.0)] {
+            tc.circle(x, 61.0, 26.0, rgb(18, 15, 12));
+            tc.scroll(x, 48.0, 17.0, m, GOLD);
+            tc.scroll(x, 74.0, 17.0, m, BRONZE);
+        }
+        tc.scroll(975.0, 24.0, 18.0, 1.0, BRONZE);
+        tc.scroll(1025.0, 24.0, 18.0, -1.0, BRONZE);
+        tc.circle(1000.0, 25.0, 10.0, GOLD);
+        tc.circle(1000.0, 25.0, 5.0, rgb(50, 36, 18));
+        tc.centered(BOSS_NAME, 1000.0, 70.0, 28.0, rgb(232, 176, 108));
+        tc.text(&format!("{:.0}", b.hp.ceil()), 1330.0, 34.0, 20.0, PARCHMENT);
+        tc.circle(962.0, 100.0, 9.0, rgb(214, 70, 50));
+        tc.text("Naga", 980.0, 108.0, 22.0, PARCHMENT);
+        let mut states = vec![];
+        if frac < 0.5 {
+            states.push(Icon::Rage);
+        }
+        if b.chill > 0.0 {
+            states.push(Icon::Chill);
+        }
+        let x0 = 1000.0 - states.len() as f32 * 24.0;
+        for (i, s) in states.into_iter().enumerate() {
+            let x = x0 + i as f32 * 50.0 + 3.0;
+            tc.socket(x, 120.0, 40.0, 40.0);
+            icon(tc, s, x, 120.0, 40.0);
+        }
+    }
+    if g.message.1 > 0.0 {
+        tc.centered(&g.message.0, 1000.0, 205.0, 34.0, Color::new(0.96, 0.86, 0.64, g.message.1.min(1.0)));
+    }
+
+    // Experience bar.
+    let bc = pen(Anchor::BottomCenter);
+    bc.rect(596.0, 1105.0, 808.0, 20.0, rgb(14, 12, 11));
+    bc.shade(600.0, 1109.0, 800.0, 12.0, rgb(40, 34, 28), rgb(20, 18, 15));
+    bc.shade(600.0, 1109.0, 800.0 * pl.xp as f32 / pl.xp_needed() as f32, 12.0, rgb(238, 200, 124), rgb(140, 104, 52));
+    for i in 0..=20 {
+        bc.line((600.0 + i as f32 * 40.0, 1106.0), (600.0 + i as f32 * 40.0, 1124.0), 2.0, BRONZE);
+    }
+    bc.line((596.0, 1106.0), (1404.0, 1106.0), 2.0, BRONZE);
+    if bc.mouse_in(600.0, 1100.0, 800.0, 25.0) {
+        tip = Some((format!("Level {}", pl.level), vec![format!("Experience {} / {}", pl.xp, pl.xp_needed()), format!("Area {}", g.area)]));
+    }
+
+    // Bottom left: life, flasks, menu buttons, charges.
+    let bl = pen(Anchor::BottomLeft);
+    bl.plate(236.0, 975.0, 280.0, 146.0);
+    for i in 0..2 {
+        flask(bl, 252.0 + i as f32 * 54.0, i, pl.flasks[i], pl.flask_active[i] > 0.0, if i == 0 { "1" } else { "2" });
+    }
+    bl.plate(366.0, 990.0, 136.0, 52.0);
+    for (i, panel) in [Panel::Inventory, Panel::Gems].into_iter().enumerate() {
+        let x = 380.0 + i as f32 * 58.0;
+        let over = bl.mouse_in(x, 1000.0, 50.0, 32.0);
+        bl.socket(x, 1000.0, 50.0, 32.0);
+        let c = if over { WHITE } else { PARCHMENT };
+        if i == 0 {
+            for dy in [8.0, 16.0, 24.0] {
+                bl.line((x + 14.0, 1000.0 + dy), (x + 36.0, 1000.0 + dy), 4.0, c);
+            }
+        } else {
+            for (dx, dy) in [(18.0, 20.0), (30.0, 14.0)] {
+                bl.hoop(x + dx, 1000.0 + dy, 8.0, 3.0, c);
+            }
+        }
+        if over {
+            tip = Some(((if i == 0 { "Inventory (I)" } else { "Skill Gems (G)" }).into(), vec![]));
+            if ui.left {
+                open = Some(panel);
+            }
+        }
+    }
+    let charges = [(Some(Icon::Dodge), pl.dodge_cd), (Some(Icon::Skill(LEAP)), pl.cooldowns[LEAP]), (None, 0.0)];
+    for (i, (kind, cd)) in charges.into_iter().enumerate() {
+        let x = 366.0 + i as f32 * 49.0;
+        bl.socket(x, 1060.0, 42.0, 42.0);
+        if let Some(k) = kind {
+            icon(bl, k, x, 1060.0, 42.0);
+            bl.centered(if cd > 0.0 { "0/1" } else { "1/1" }, x + 27.0, 1104.0, 18.0, WHITE);
+        }
+    }
+    collar(bl, 140.0, 1015.0, 82.0, 1.0, rgb(150, 214, 240), (st.armour / 60.0).min(1.0));
+    orb(bl, 140.0, 1015.0, 82.0, pl.hp / st.max_hp, rgb(176, 14, 20));
+    statue(bl, 42.0, 1.0);
+    p_label(bl, 140.0, &format!("{:.0}/{:.0}", pl.hp.ceil(), st.max_hp), bl.mouse_in(55.0, 930.0, 170.0, 170.0));
+    bl.scroll(235.0, 1095.0, 24.0, -1.0, BRONZE);
+    bl.scroll(524.0, 1090.0, 26.0, 1.0, rgb(96, 80, 54));
+
+    // Bottom right: mana, skills.
+    let br = pen(Anchor::BottomRight);
+    br.plate(1488.0, 975.0, 285.0, 146.0);
+    let over = br.mouse_in(1512.0, 1002.0, 62.0, 36.0);
+    br.socket(1512.0, 1002.0, 62.0, 36.0);
+    let c = if over { WHITE } else { PARCHMENT };
+    for i in 0..22 {
+        let at = |k: i32| {
+            let a = k as f32 * 0.5;
+            let r = 2.0 + k as f32 * 0.55;
+            (1543.0 + a.cos() * r * 1.4, 1020.0 + a.sin() * r)
+        };
+        br.line(at(i), at(i + 1), 2.5, c);
+    }
+    if over {
+        tip = Some(("Passive Tree (P)".into(), vec![]));
+        if ui.left {
+            open = Some(Panel::Passives);
+        }
+    }
+    let slots = [
+        Slot { x: 1597.0, y: 996.0, skill: Some(STRIKE) },
+        Slot { x: 1650.0, y: 996.0, skill: None },
+        Slot { x: 1703.0, y: 996.0, skill: Some(FIREBALL) },
+        Slot { x: 1493.0, y: 1062.0, skill: Some(NOVA) },
+        Slot { x: 1546.0, y: 1062.0, skill: Some(LEAP) },
+    ];
+    for x in [1599.0, 1652.0, 1705.0] {
+        br.socket(x, 1062.0, SLOT, SLOT);
+    }
+    for (i, s) in slots.iter().enumerate() {
+        br.socket(s.x, s.y, SLOT, SLOT);
+        icon(br, s.skill.map_or(Icon::Dodge, Icon::Skill), s.x, s.y, SLOT);
+        match s.skill {
+            Some(k) => {
+                cooldown(br, s.x, s.y, SLOT, pl.cooldowns[k], SKILLS[k].cooldown);
+                if pl.mana < pl.mana_cost(k) {
+                    br.rect(s.x, s.y, SLOT, SLOT, alpha(rgb(20, 30, 120), 0.6));
+                }
+            }
+            None => cooldown(br, s.x, s.y, SLOT, pl.dodge_cd, 0.75),
+        }
+        if i < 3 {
+            mousecap(br, s.x + SLOT / 2.0, 1046.0, i);
+        }
+        if br.mouse_in(s.x, s.y, SLOT, SLOT) {
+            tip = Some(match s.skill {
+                Some(k) => {
+                    let mut lines = vec![format!("Mana {:.0}   Cooldown {:.1}s", pl.mana_cost(k), SKILLS[k].cooldown)];
+                    lines.extend(pl.sockets[k].iter().flatten().map(|s| format!("+ {}", s.name())));
+                    (SKILLS[k].name.into(), lines)
+                }
+                None => ("Dodge Roll (Space)".into(), vec!["Invulnerable while rolling".into()]),
+            });
+        }
+    }
+    for (i, key) in ["Q", "E", "R", "T", "F"].into_iter().enumerate() {
+        keycap(br, 1515.0 + i as f32 * 53.0, 1112.0, key);
+    }
+    collar(br, 1862.0, 1015.0, 82.0, -1.0, GOLD, pl.xp as f32 / pl.xp_needed() as f32);
+    orb(br, 1862.0, 1015.0, 82.0, pl.mana / st.max_mana, rgb(20, 62, 188));
+    statue(br, 1958.0, -1.0);
+    p_label(br, 1862.0, &format!("{:.0}/{:.0}", pl.mana, st.max_mana), br.mouse_in(1777.0, 930.0, 170.0, 170.0));
+    br.scroll(1765.0, 1095.0, 24.0, 1.0, BRONZE);
+    br.scroll(1480.0, 1050.0, 24.0, 1.0, rgb(96, 80, 54));
+
+    if map {
+        // Map button on top of the overlay, to close it.
+        tl.socket(14.0, 124.0, 66.0, 40.0);
+        tl.centered("MAP", 47.0, 150.0, 20.0, GOLD);
+        if tl.mouse_in(14.0, 124.0, 66.0, 40.0) {
+            tip = Some(("Map".into(), vec!["Click to close".into()]));
+            if ui.left {
+                map_click = true;
+            }
+        }
+    }
+    if let Some((title, lines)) = tip {
+        ui.tooltip(&title, GOLD, &lines);
+    }
+    (open, map_click)
+}
+
+/// Numbers on a globe appear on hover, or always when nearly empty.
+fn p_label(p: Pen, x: f32, text: &str, hover: bool) {
+    if hover {
+        p.centered(text, x, 1022.0, 28.0, WHITE);
+    }
+}
+
+
+/// Names of the areas, cycling through the list as the run progresses.
+pub fn area_name(area: u32) -> &'static str {
+    if area == crate::sim::TOWN {
+        return "Ember Camp";
+    }
+    const NAMES: [&str; 8] = [
+        "Clifftop Ruin",
+        "Ashen Hollow",
+        "Saltmarsh Crossing",
+        "The Coil",
+        "Bone Garden",
+        "Weeping Woods",
+        "Drowned Steps",
+        "Vashra's Maw",
+    ];
+    NAMES[((area.max(1) - 1) as usize) % NAMES.len()]
+}
+
+/// Tab map: a translucent line drawing laid over the world, turned like the camera and
+/// centred on the screen, in the manner of an action RPG overlay map.
+pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
+    use crate::sim::{Npc, ARENA, RADIUS, TOWN};
+    let (w, h) = (screen_width(), screen_height());
+    let k = h / 720.0;
+    let centre = vec2(w / 2.0, h / 2.0);
+    let me = v.screen(g.player.pos, 0.0);
+    let scale = 0.42;
+    let at = |p: Vec2| centre + (v.screen(p, 0.0) - me) * scale;
+    let line = |a: Vec2, b: Vec2, c: Color, t: f32| {
+        draw_line(a.x, a.y, b.x, b.y, (t + 2.0) * k, alpha(BLACK, 0.45 * c.a));
+        draw_line(a.x, a.y, b.x, b.y, t * k, c);
+    };
+    let middle = Vec2::splat(ARENA / 2.0);
+    // Walkable ground: a faint fill and a bright, slightly ragged outline.
+    const N: usize = 96;
+    let edge: Vec<Vec2> = (0..N)
+        .map(|i| {
+            let a = i as f32 / N as f32 * std::f32::consts::TAU;
+            let wobble = (crate::mesh::hash(i as u32 + g.seed) - 0.5) * 0.6;
+            at(middle + Vec2::from_angle(a) * (RADIUS + wobble))
+        })
+        .collect();
+    let c = at(middle);
+    for i in 0..N {
+        let (a, b) = (edge[i], edge[(i + 1) % N]);
+        draw_triangle(c, a, b, Color::new(0.35, 0.55, 0.8, 0.09));
+    }
+    let edge_col = Color::new(0.72, 0.86, 1.0, 0.85);
+    for i in 0..N {
+        line(edge[i], edge[(i + 1) % N], edge_col, 1.6);
+    }
+    // Obstacles.
+    for &(p, r) in &g.pillars {
+        let ring: Vec<Vec2> = (0..12).map(|i| at(p + Vec2::from_angle(i as f32 / 12.0 * std::f32::consts::TAU) * r)).collect();
+        for i in 0..12 {
+            line(ring[i], ring[(i + 1) % 12], Color::new(0.72, 0.86, 1.0, 0.6), 1.2);
+        }
+    }
+    // Town icons.
+    if g.area == TOWN {
+        for n in Npc::ALL {
+            let q = at(n.pos());
+            match n {
+                Npc::Stash => {
+                    draw_rectangle(q.x - 6.0 * k, q.y - 4.5 * k, 12.0 * k, 9.0 * k, rgb(214, 170, 70));
+                    draw_rectangle_lines(q.x - 6.0 * k, q.y - 4.5 * k, 12.0 * k, 9.0 * k, 1.5 * k, BLACK);
+                }
+                Npc::Vendor => {
+                    draw_circle(q.x, q.y, 5.5 * k, rgb(250, 220, 110));
+                    draw_circle_lines(q.x, q.y, 5.5 * k, 1.5 * k, BLACK);
+                }
+                Npc::Smith => {
+                    draw_poly(q.x, q.y, 3, 6.5 * k, 90.0, rgb(230, 150, 90));
+                    draw_poly_lines(q.x, q.y, 3, 6.5 * k, 90.0, 1.5 * k, BLACK);
+                }
+                Npc::Waypoint => {
+                    draw_poly(q.x, q.y, 4, 7.0 * k, 0.0, rgb(110, 200, 255));
+                    draw_poly_lines(q.x, q.y, 4, 7.0 * k, 0.0, 1.5 * k, BLACK);
+                }
+            }
+            let size = 15.0 * k;
+            label(n.name(), q.x - label_width(n.name(), size) / 2.0, q.y - 9.0 * k, size, alpha(WHITE, 0.9));
+        }
+    }
+    // Loot, enemies, portal.
+    for d in &g.drops {
+        let q = at(d.pos);
+        draw_circle(q.x, q.y, 2.0 * k, alpha(GOLD, 0.9));
+    }
+    for e in &g.enemies {
+        let q = at(e.pos);
+        if e.kind == Kind::Boss {
+            draw_poly(q.x, q.y, 3, 8.0 * k, 90.0, rgb(240, 70, 40));
+            draw_poly_lines(q.x, q.y, 3, 8.0 * k, 90.0, 1.5 * k, BLACK);
+        } else {
+            let (r, col) = if e.rare.is_some() { (3.6, rgb(255, 210, 70)) } else { (2.4, rgb(230, 50, 40)) };
+            draw_circle(q.x, q.y, r * k, col);
+        }
+    }
+    if let Some(p) = g.portal {
+        let q = at(p);
+        let pulse = 1.0 + (time * 3.0).sin() * 0.15;
+        draw_circle_lines(q.x, q.y, 7.0 * k * pulse, 2.0 * k, rgb(120, 200, 255));
+        draw_circle(q.x, q.y, 3.0 * k, rgb(200, 235, 255));
+    }
+    for r in crate::online::players(g.area) {
+        let q = at(r.pos);
+        draw_circle(q.x, q.y, 4.0 * k, rgb(80, 160, 255));
+        draw_circle_lines(q.x, q.y, 4.0 * k, 1.2 * k, BLACK);
+    }
+    // The player: an arrow pointing along the facing, as seen on screen.
+    let f = (v.screen(g.player.pos + g.player.facing, 0.0) - me).normalize_or_zero();
+    let side = vec2(-f.y, f.x);
+    let tip = centre + f * 9.0 * k;
+    let (l, r) = (centre - f * 5.0 * k + side * 6.0 * k, centre - f * 5.0 * k - side * 6.0 * k);
+    draw_triangle(tip, l, r, rgb(90, 230, 110));
+    draw_triangle_lines(tip, l, r, 1.5 * k, BLACK);
+    // Area name in the top-right corner.
+    let title = if g.area == TOWN { area_name(g.area).to_string() } else { format!("{}  ·  Area {}", area_name(g.area), g.area) };
+    let size = 22.0 * k;
+    label(&title, w - label_width(&title, size) - 24.0 * k, 92.0 * k, size, GOLD);
+    let sub = if g.area == TOWN { "Waypoint: travel   ·   T: return through portal".to_string() } else {
+        let left = g.enemies.iter().filter(|e| e.kind != Kind::Boss).count();
+        format!("{left} monsters remain   ·   T: town portal")
+    };
+    let ss = 15.0 * k;
+    label(&sub, w - label_width(&sub, ss) - 24.0 * k, 114.0 * k, ss, alpha(WHITE, 0.8));
+}

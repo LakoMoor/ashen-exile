@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ashen Exile</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0e0b0c}canvas{width:100%;height:100%;display:block;outline:none} #online{position:absolute;top:12px;right:12px;background:#181612eb;color:#d8c69a;border:1px solid #8b7548;padding:8px;font:14px Georgia;z-index:2}#online button,#chat button{background:#30271d;color:#ead9ab;border:1px solid #8b7548;padding:5px;cursor:pointer} #chat{position:absolute;left:12px;bottom:150px;width:min(340px,45vw);background:#100e0ddc;color:#e9ddbe;border:1px solid #796641;padding:8px;font:14px Georgia;z-index:2}#chat-log{height:100px;overflow-y:auto;overflow-wrap:anywhere}#chat-form{display:flex;gap:4px}#chat-input{min-width:0;flex:1;background:#171512;color:#fff;border:1px solid #796641;padding:5px}</style>
+</head>
+<body>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<div id="online"><span id="online-status">Подключение к сервису…</span> <button id="offline-play" hidden>Играть без сохранения</button> <button id="online-play" disabled>Присутствие онлайн</button> <button id="online-invite" hidden>Пригласить</button> <button id="online-leave" hidden>Выйти</button></div>
+<section id="chat" hidden aria-label="Чат комнаты"><div id="chat-log" role="log" aria-live="polite"></div><form id="chat-form"><input id="chat-input" maxlength="200" autocomplete="off" placeholder="Сообщение группе" aria-label="Сообщение группе"><button>Отправить</button></form></section>
+<script src="./mq_js_bundle.js"></script>
+<script>
+// If the network module cannot be loaded, retain the existing offline game.
+miniquad_add_plugin({register_plugin(imports) {
+  Object.assign(imports.env, {save_status: () => 1, save_length: () => 0,
+    save_read: () => {}, save_write: () => {}, save_invalid: () => {},
+    online_publish: () => {}, online_count: () => 0, online_field: () => 0,
+    online_is_leader: () => 0, online_world_publish: () => {}, online_world_revision: () => 0,
+    online_world_length: () => 0, online_world_read: () => {}, online_world_ack: () => {}});
+}});
+</script>
+<script type="module" src="./online.js" onerror="document.getElementById('online-status').textContent='Сетевой модуль недоступен: игра без сохранения';"></script>
+<script>
+const c = document.getElementById("glcanvas");
+c.addEventListener("contextmenu", e => e.preventDefault());
+window.addEventListener("load", () => load("./ashen-exile.wasm"));
+c.focus();
+</script>
+</body>
+</html>

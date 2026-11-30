@@ -1,0 +1,6 @@
+{
+  "name": "ashen-exile",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node tools/dev.mjs", "build": "node tools/build.mjs" }
+}

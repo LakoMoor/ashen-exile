@@ -1,0 +1,1046 @@
+//! HUD, loot labels and the inventory, gem and passive panels.
+use crate::hud::skill_icon;
+use crate::items::*;
+use crate::render::{label, label_width, rarity_color, View};
+use crate::sim::*;
+use macroquad::prelude::*;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Panel {
+    None,
+    Inventory,
+    Gems,
+    Passives,
+    Character,
+    Stash,
+    Vendor,
+    Smith,
+    Waypoint,
+    Party,
+    Options,
+}
+
+const GOLD_TEXT: Color = Color::new(0.86, 0.72, 0.45, 1.0);
+const DIM: Color = Color::new(0.62, 0.58, 0.54, 1.0);
+
+/// UI is laid out on a canvas about 720 units tall and scaled to the window.
+pub struct Ui {
+    pub s: f32,
+    pub w: f32,
+    pub h: f32,
+    pub mouse: Vec2,
+    pub left: bool,
+    pub right: bool,
+}
+
+impl Ui {
+    pub fn new() -> Ui {
+        let s = (screen_height() / 720.0).min(screen_width() / 960.0).max(0.3);
+        Ui {
+            s,
+            w: screen_width() / s,
+            h: screen_height() / s,
+            mouse: Vec2::from(mouse_position()) / s,
+            left: is_mouse_button_pressed(MouseButton::Left),
+            right: is_mouse_button_pressed(MouseButton::Right),
+        }
+    }
+    fn rect(&self, r: Rect, c: Color) {
+        draw_rectangle(r.x * self.s, r.y * self.s, r.w * self.s, r.h * self.s, c);
+    }
+    fn border(&self, r: Rect, c: Color) {
+        draw_rectangle_lines(r.x * self.s, r.y * self.s, r.w * self.s, r.h * self.s, 2.0 * self.s, c);
+    }
+    fn text(&self, t: &str, x: f32, y: f32, size: f32, c: Color) {
+        label(t, (x * self.s).round(), (y * self.s).round(), size * self.s, c);
+    }
+    fn width(&self, t: &str, size: f32) -> f32 {
+        label_width(t, size * self.s) / self.s
+    }
+    fn centered(&self, t: &str, x: f32, y: f32, size: f32, c: Color) {
+        self.text(t, x - self.width(t, size) / 2.0, y, size, c);
+    }
+    pub fn button(&self, r: Rect, label: &str) -> bool {
+        let over = r.contains(self.mouse);
+        self.rect(r, if over { Color::new(0.35, 0.2, 0.12, 0.98) } else { Color::new(0.16, 0.12, 0.1, 0.96) });
+        self.border(r, GOLD_TEXT);
+        self.centered(label, r.x + r.w / 2.0, r.y + r.h / 2.0 + 7.0, 24.0, WHITE);
+        over && self.left
+    }
+    pub fn tooltip(&self, title: &str, color: Color, lines: &[String]) {
+        // Header plate tinted by rarity, then centred property lines with separators.
+        let w = lines.iter().map(|l| self.width(l, 17.0)).fold(self.width(title, 21.0), f32::max) + 48.0;
+        let h = 48.0 + lines.len() as f32 * 21.0;
+        let x = (self.mouse.x + 18.0).clamp(4.0, self.w - w - 4.0);
+        let y = (self.mouse.y - h - 8.0).max(4.0);
+        self.rect(Rect::new(x, y, w, h), Color::new(0.0, 0.0, 0.0, 0.93));
+        let head = Rect::new(x, y, w, 32.0);
+        self.rect(head, Color::new(color.r * 0.3, color.g * 0.3, color.b * 0.3, 1.0));
+        self.border(head, Color::new(color.r * 0.8, color.g * 0.8, color.b * 0.8, 1.0));
+        self.border(Rect::new(x, y, w, h), Color::new(color.r * 0.6, color.g * 0.6, color.b * 0.6, 1.0));
+        self.centered(title, x + w / 2.0, y + 23.0, 21.0, color);
+        let blue = Color::new(0.53, 0.53, 1.0, 1.0);
+        for (i, l) in lines.iter().enumerate() {
+            let ly = y + 54.0 + i as f32 * 21.0;
+            let c = if i == 0 { Color::new(0.5, 0.5, 0.5, 1.0) } else if l.starts_with("---") || l.starts_with("Sells") { DIM } else { blue };
+            if i == 1 {
+                self.rect(Rect::new(x + w * 0.2, ly - 18.0, w * 0.6, 1.0), Color::new(color.r * 0.5, color.g * 0.5, color.b * 0.5, 1.0));
+            }
+            self.centered(l, x + w / 2.0, ly, 17.0, c);
+        }
+    }
+}
+
+/// Labels under loot. Returns the hovered drop so a click picks it up instead of moving.
+pub fn loot_labels(ui: &Ui, v: &View, g: &Game) -> Option<usize> {
+    let mut placed: Vec<Rect> = vec![];
+    let mut hovered = None;
+    for (i, d) in g.drops.iter().enumerate() {
+        let (name, c) = match &d.loot {
+            Loot::Item(it) => (it.name.clone(), rarity_color(it.rarity)),
+            Loot::Gem(s) => (format!("Gem: {}", s.name()), Color::new(0.3, 0.86, 0.75, 1.0)),
+        };
+        let p = v.screen(d.pos, 0.5) / ui.s;
+        let w = ui.width(&name, 17.0) + 12.0;
+        let mut r = Rect::new(p.x - w / 2.0, p.y - 10.0, w, 20.0);
+        // Stack instead of overlapping.
+        while placed.iter().any(|o| o.overlaps(&r)) {
+            r.y -= 21.0;
+        }
+        placed.push(r);
+        let over = r.contains(ui.mouse);
+        if over {
+            hovered = Some(i);
+        }
+        ui.rect(r, Color::new(0.0, 0.0, 0.0, if over { 0.95 } else { 0.7 }));
+        if over {
+            ui.border(r, c);
+        }
+        ui.text(&name, r.x + 6.0, r.y + 15.0, 17.0, c);
+    }
+    hovered
+}
+
+thread_local! {
+    static CLOSE: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+/// True once if the close button of a window was clicked this frame.
+pub fn take_close() -> bool {
+    CLOSE.with(|c| c.replace(false))
+}
+
+fn close_button(ui: &Ui, r: Rect) {
+    let b = Rect::new(r.x + r.w - 40.0, r.y + 12.0, 28.0, 28.0);
+    let over = b.contains(ui.mouse);
+    ui.rect(b, if over { Color::new(0.45, 0.12, 0.08, 0.98) } else { Color::new(0.14, 0.1, 0.08, 0.96) });
+    ui.border(b, if over { GOLD_TEXT } else { Color::new(0.5, 0.4, 0.25, 1.0) });
+    ui.centered("x", b.x + b.w / 2.0, b.y + 20.0, 22.0, if over { WHITE } else { GOLD_TEXT });
+    if over && ui.left {
+        CLOSE.with(|c| c.set(true));
+    }
+}
+
+fn window(ui: &Ui, w: f32, h: f32, title: &str) -> Rect {
+    let r = frame(ui, w, h, title);
+    close_button(ui, r);
+    r
+}
+
+fn frame(ui: &Ui, w: f32, h: f32, title: &str) -> Rect {
+    ui.rect(Rect::new(0.0, 0.0, ui.w, ui.h), Color::new(0.0, 0.0, 0.0, 0.55));
+    let r = Rect::new((ui.w - w) / 2.0, (ui.h - h) / 2.0 - 20.0, w, h);
+    ui.rect(Rect::new(r.x - 6.0, r.y - 6.0, r.w + 12.0, r.h + 12.0), Color::new(0.04, 0.035, 0.03, 1.0));
+    ui.rect(r, Color::new(0.09, 0.08, 0.07, 0.98));
+    ui.border(Rect::new(r.x - 3.0, r.y - 3.0, r.w + 6.0, r.h + 6.0), Color::new(0.5, 0.4, 0.25, 1.0));
+    ui.border(Rect::new(r.x + 5.0, r.y + 5.0, r.w - 10.0, r.h - 10.0), Color::new(0.3, 0.24, 0.16, 1.0));
+    ui.centered(title, ui.w / 2.0, r.y + 34.0, 30.0, GOLD_TEXT);
+    r
+}
+
+fn item_lines(i: &Item) -> Vec<String> {
+    let mut v = vec![format!("{:?} {:?}", i.rarity, i.slot)];
+    v.extend(i.mods.iter().map(|&(s, x)| s.describe(x)));
+    v
+}
+
+/// A panel docked to the left or right half of the screen, full height above the
+/// orbs, with a carved header plate, as the inventory and gem panels of an action RPG.
+fn docked(ui: &Ui, right: bool, title: &str) -> Rect {
+    let w = (ui.w * 0.36).clamp(380.0, 520.0);
+    let h = ui.h - 150.0;
+    let r = Rect::new(if right { ui.w - w - 6.0 } else { 6.0 }, 68.0, w, h);
+    let stone = Color::new(0.075, 0.07, 0.065, 0.985);
+    ui.rect(Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0), Color::new(0.02, 0.018, 0.015, 1.0));
+    ui.rect(r, stone);
+    // Faint carved texture: alternating dark bands.
+    for i in 0..((r.h / 24.0) as i32) {
+        if i % 2 == 0 {
+            ui.rect(Rect::new(r.x, r.y + i as f32 * 24.0, r.w, 24.0), Color::new(0.0, 0.0, 0.0, 0.08));
+        }
+    }
+    ui.border(Rect::new(r.x - 2.0, r.y - 2.0, r.w + 4.0, r.h + 4.0), Color::new(0.42, 0.33, 0.2, 1.0));
+    ui.border(Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0), Color::new(0.2, 0.16, 0.11, 1.0));
+    // Header plate with scrolled ends and a crest.
+    let cx = r.x + r.w / 2.0;
+    let plate = Rect::new(cx - 120.0, r.y - 26.0, 240.0, 36.0);
+    ui.rect(plate, Color::new(0.11, 0.08, 0.06, 1.0));
+    ui.border(plate, Color::new(0.62, 0.5, 0.3, 1.0));
+    ui.border(Rect::new(plate.x + 4.0, plate.y + 4.0, plate.w - 8.0, plate.h - 8.0), Color::new(0.3, 0.23, 0.14, 1.0));
+    for x in [plate.x - 14.0, plate.x + plate.w + 14.0] {
+        draw_poly(x * ui.s, (plate.y + 18.0) * ui.s, 4, 12.0 * ui.s, 45.0, Color::new(0.42, 0.33, 0.2, 1.0));
+        draw_poly(x * ui.s, (plate.y + 18.0) * ui.s, 4, 7.0 * ui.s, 45.0, Color::new(0.11, 0.08, 0.06, 1.0));
+    }
+    draw_poly(cx * ui.s, (plate.y - 6.0) * ui.s, 6, 11.0 * ui.s, 0.0, Color::new(0.62, 0.5, 0.3, 1.0));
+    draw_circle(cx * ui.s, (plate.y - 6.0) * ui.s, 5.0 * ui.s, Color::new(0.75, 0.6, 0.25, 1.0));
+    ui.centered(&title.to_uppercase(), cx, plate.y + 25.0, 20.0, Color::new(0.93, 0.85, 0.65, 1.0));
+    close_button(ui, Rect::new(r.x, r.y - 6.0, r.w, r.h));
+    r
+}
+
+/// Recessed slot with an inner bevel.
+fn slot_box(ui: &Ui, b: Rect, tint: Option<Color>, hover: bool) {
+    ui.rect(b, Color::new(0.03, 0.03, 0.035, 1.0));
+    if let Some(c) = tint {
+        ui.rect(Rect::new(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0), Color::new(c.r * 0.22, c.g * 0.22, c.b * 0.28, 1.0));
+    }
+    ui.border(b, if hover { GOLD_TEXT } else { Color::new(0.22, 0.2, 0.2, 1.0) });
+}
+
+/// Drawn glyph for an item, by slot, tinted by rarity.
+fn item_glyph(ui: &Ui, b: Rect, it: &Item) {
+    let c = rarity_color(it.rarity);
+    let metal = Color::new(0.72, 0.7, 0.66, 1.0);
+    let (cx, cy, k) = ((b.x + b.w / 2.0) * ui.s, (b.y + b.h / 2.0) * ui.s, b.w.min(b.h) * ui.s / 40.0);
+    match it.slot {
+        Slot::Weapon => {
+            // Diagonal blade with crossguard and grip.
+            let (dx, dy) = (b.w * 0.32 * ui.s, b.h * 0.36 * ui.s);
+            draw_line(cx - dx, cy + dy, cx + dx, cy - dy, 4.0 * k, metal);
+            draw_line(cx - dx * 0.55 - 6.0 * k, cy + dy * 0.55 - 6.0 * k, cx - dx * 0.55 + 6.0 * k, cy + dy * 0.55 + 6.0 * k, 3.0 * k, c);
+            draw_line(cx - dx, cy + dy, cx - dx * 0.62, cy + dy * 0.62, 4.0 * k, Color::new(0.4, 0.25, 0.15, 1.0));
+        }
+        Slot::Armour => {
+            draw_rectangle(cx - 10.0 * k, cy - 12.0 * k, 20.0 * k, 26.0 * k, Color::new(0.45, 0.38, 0.3, 1.0));
+            draw_rectangle(cx - 16.0 * k, cy - 12.0 * k, 7.0 * k, 12.0 * k, Color::new(0.55, 0.47, 0.37, 1.0));
+            draw_rectangle(cx + 9.0 * k, cy - 12.0 * k, 7.0 * k, 12.0 * k, Color::new(0.55, 0.47, 0.37, 1.0));
+            draw_line(cx, cy - 10.0 * k, cx, cy + 12.0 * k, 2.0 * k, c);
+            draw_rectangle(cx - 10.0 * k, cy + 4.0 * k, 20.0 * k, 3.0 * k, Color::new(0.3, 0.2, 0.12, 1.0));
+        }
+        Slot::Ring => {
+            draw_circle_lines(cx, cy, 9.0 * k, 3.0 * k, Color::new(0.85, 0.7, 0.35, 1.0));
+            draw_circle(cx, cy - 9.0 * k, 3.5 * k, c);
+        }
+        Slot::Amulet => {
+            draw_circle_lines(cx, cy - 6.0 * k, 10.0 * k, 1.5 * k, Color::new(0.85, 0.7, 0.35, 1.0));
+            draw_poly(cx, cy + 7.0 * k, 4, 6.0 * k, 45.0, c);
+        }
+    }
+}
+
+fn item_tip(ui: &Ui, it: &Item, compare: Option<&Option<Item>>) {
+    let mut lines = item_lines(it);
+    lines.push(format!("Sells for {} gold", crate::sim::sell_price(it)));
+    if let Some(old) = compare {
+        lines.push("--- equipped ---".into());
+        match old {
+            Some(o) => {
+                lines.push(o.name.clone());
+                lines.extend(o.mods.iter().map(|&(s, x)| s.describe(x)));
+            }
+            None => lines.push("nothing".into()),
+        }
+    }
+    ui.tooltip(&it.name, rarity_color(it.rarity), &lines);
+}
+
+pub fn inventory(ui: &Ui, g: &mut Game) {
+    let r = docked(ui, true, "Inventory");
+    let mut tip: Option<(Item, Option<Option<Item>>)> = None;
+    // Paper doll: weapon on the left, body in the middle, jewellery on the right.
+    let cx = r.x + r.w / 2.0;
+    let cell = ((r.w - 28.0) / 12.0).floor();
+    let top = r.y + 30.0;
+    let doll = [
+        Rect::new(cx - 150.0, top + 20.0, 2.0 * cell, 4.0 * cell), // weapon
+        Rect::new(cx - cell, top + 10.0 + cell * 1.2, 2.0 * cell, 3.0 * cell), // armour
+        Rect::new(cx + cell + 22.0, top + 10.0 + cell * 2.4, cell, cell), // ring
+        Rect::new(cx + cell + 22.0, top + 10.0 + cell * 1.1, cell, cell), // amulet
+    ];
+    // Empty helmet, gloves, boots and belt slots frame the doll as decoration.
+    for b in [
+        Rect::new(cx - cell, top + 6.0, 2.0 * cell, cell * 1.1),
+        Rect::new(cx - 150.0, top + 30.0 + 4.0 * cell, 2.0 * cell, 2.0 * cell),
+        Rect::new(cx + 100.0, top + 30.0 + 4.0 * cell, 2.0 * cell, 2.0 * cell),
+        Rect::new(cx - cell, top + 18.0 + 4.2 * cell, 2.0 * cell, cell * 0.8),
+        Rect::new(cx + 100.0, top + 20.0, 2.0 * cell, 4.0 * cell),
+    ] {
+        slot_box(ui, b, None, false);
+    }
+    for (k, b) in doll.iter().enumerate() {
+        let item = g.player.equipped[k].clone();
+        let over = b.contains(ui.mouse);
+        slot_box(ui, *b, item.as_ref().map(|i| rarity_color(i.rarity)), over);
+        match &item {
+            Some(it) => {
+                item_glyph(ui, *b, it);
+                if over { tip = Some((it.clone(), None)); }
+            }
+            None => ui.centered(&format!("{:?}", SLOTS[k]), b.x + b.w / 2.0, b.y + b.h / 2.0 + 5.0, 13.0, Color::new(0.35, 0.33, 0.3, 1.0)),
+        }
+    }
+    // Flask belt.
+    let fy = top + 30.0 + 6.2 * cell;
+    for (i, fill) in g.player.flasks.iter().enumerate() {
+        let b = Rect::new(cx - cell * 1.1 + i as f32 * cell * 1.2, fy, cell, cell * 1.8);
+        slot_box(ui, b, None, false);
+        let col = if i == 0 { Color::new(0.8, 0.1, 0.08, 1.0) } else { Color::new(0.15, 0.3, 0.9, 1.0) };
+        let h = (b.h - 16.0) * (fill / 3.0).clamp(0.0, 1.0);
+        ui.rect(Rect::new(b.x + 8.0, b.y + b.h - 6.0 - h, b.w - 16.0, h), col);
+        ui.border(Rect::new(b.x + 7.0, b.y + 8.0, b.w - 14.0, b.h - 14.0), Color::new(0.6, 0.6, 0.65, 0.6));
+    }
+    // Backpack grid, 12 by 5.
+    let gx = r.x + 14.0;
+    let gy = r.y + r.h - 5.0 * cell - 44.0;
+    let mut equip = None;
+    let mut discard = None;
+    for i in 0..crate::sim::INVENTORY_SIZE {
+        let b = Rect::new(gx + (i % 12) as f32 * cell, gy + (i / 12) as f32 * cell, cell - 1.0, cell - 1.0);
+        let item = g.player.inventory.get(i);
+        let over = b.contains(ui.mouse);
+        ui.rect(b, Color::new(0.035, 0.04, 0.055, 1.0));
+        if let Some(it) = item {
+            ui.rect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0), Color::new(0.05, 0.08, 0.14, 1.0));
+            item_glyph(ui, b, it);
+            if over {
+                let k = SLOTS.iter().position(|&s| s == it.slot).unwrap_or(0);
+                tip = Some((it.clone(), Some(g.player.equipped[k].clone())));
+                if ui.left { equip = Some(i); }
+                if ui.right { discard = Some(i); }
+            }
+        }
+        ui.border(b, if over && item.is_some() { GOLD_TEXT } else { Color::new(0.12, 0.13, 0.16, 1.0) });
+    }
+    ui.text(&format!("{} gold", g.gold), gx, r.y + r.h - 16.0, 16.0, GOLD_TEXT);
+    let hint = "LMB equip  ·  RMB discard";
+    ui.text(hint, r.x + r.w - ui.width(hint, 15.0) - 14.0, r.y + r.h - 16.0, 15.0, DIM);
+    if let Some((it, cmp)) = tip {
+        item_tip(ui, &it, cmp.as_ref());
+    }
+    if let Some(i) = equip {
+        g.equip(i);
+    }
+    if let Some(i) = discard {
+        g.player.inventory.remove(i);
+    }
+}
+
+/// Socket gem orb: green for supports, red ring for the active skill.
+fn gem_orb(ui: &Ui, x: f32, y: f32, filled: Option<Color>, hover: bool) {
+    draw_circle(x * ui.s, y * ui.s, 13.0 * ui.s, Color::new(0.05, 0.05, 0.05, 1.0));
+    draw_circle_lines(x * ui.s, y * ui.s, 13.0 * ui.s, 2.5 * ui.s, if hover { GOLD_TEXT } else { Color::new(0.55, 0.45, 0.25, 1.0) });
+    if let Some(c) = filled {
+        draw_circle(x * ui.s, y * ui.s, 9.0 * ui.s, c);
+        draw_circle((x - 3.0) * ui.s, (y - 3.0) * ui.s, 3.0 * ui.s, Color::new(1.0, 1.0, 1.0, 0.5));
+    }
+}
+
+pub fn gems(ui: &Ui, g: &mut Game, selected: &mut Option<usize>) {
+    let r = docked(ui, false, "Skill Gems");
+    let mut action = None;
+    let mut tip: Option<(String, String)> = None;
+    let green = Color::new(0.3, 0.8, 0.3, 1.0);
+    for k in 0..4 {
+        let y = r.y + 40.0 + k as f32 * 74.0;
+        let row = Rect::new(r.x + 12.0, y, r.w - 24.0, 64.0);
+        ui.rect(row, Color::new(0.0, 0.0, 0.0, 0.25));
+        // Item column on the left, as the gear that holds the gems.
+        let holder = Rect::new(r.x + 18.0, y + 6.0, 40.0, 52.0);
+        slot_box(ui, holder, Some(Color::new(0.2, 0.3, 0.8, 1.0)), false);
+        skill_icon(ui, k, Rect::new(holder.x + 2.0, holder.y + 8.0, 36.0, 36.0));
+        // Active gem, linked to its supports.
+        let ax = r.x + 90.0;
+        let cy = y + 32.0;
+        let links = 2;
+        for j in 0..links {
+            let x0 = ax + j as f32 * 44.0;
+            ui.rect(Rect::new(x0 + 12.0, cy - 3.0, 20.0, 6.0), Color::new(0.75, 0.6, 0.3, 1.0));
+        }
+        gem_orb(ui, ax, cy, Some(Color::new(0.85, 0.2, 0.15, 1.0)), false);
+        if Rect::new(ax - 14.0, cy - 14.0, 28.0, 28.0).contains(ui.mouse) {
+            tip = Some((SKILLS[k].name.to_string(), format!("Cooldown {:.1}s", SKILLS[k].cooldown)));
+        }
+        for j in 0..2 {
+            let x = ax + 44.0 * (j + 1) as f32;
+            let b = Rect::new(x - 14.0, cy - 14.0, 28.0, 28.0);
+            let over = b.contains(ui.mouse);
+            let gem = g.player.sockets[k][j];
+            gem_orb(ui, x, cy, gem.map(|_| green), over);
+            if over {
+                if let Some(s) = gem { tip = Some((s.name().into(), s.text().into())); }
+                if ui.left { action = Some((k, j)); }
+            }
+        }
+        ui.text(SKILLS[k].name, ax + 150.0, cy - 4.0, 17.0, WHITE);
+        let sup: Vec<&str> = g.player.sockets[k].iter().flatten().map(|s| s.name()).collect();
+        ui.text(&if sup.is_empty() { "no supports".to_string() } else { sup.join(", ") }, ax + 150.0, cy + 16.0, 14.0, DIM);
+    }
+    let sy = r.y + 40.0 + 4.0 * 74.0 + 14.0;
+    ui.text("SPARE SUPPORT GEMS", r.x + 18.0, sy + 14.0, 16.0, GOLD_TEXT);
+    if g.player.gems.is_empty() {
+        ui.text("none yet - slay rare monsters", r.x + 18.0, sy + 40.0, 15.0, DIM);
+    }
+    for (i, s) in g.player.gems.iter().enumerate() {
+        let b = Rect::new(r.x + 18.0 + (i % 2) as f32 * ((r.w - 44.0) / 2.0 + 8.0), sy + 26.0 + (i / 2) as f32 * 40.0, (r.w - 44.0) / 2.0, 34.0);
+        let over = b.contains(ui.mouse);
+        slot_box(ui, b, Some(green), over || *selected == Some(i));
+        if *selected == Some(i) { ui.border(b, WHITE); }
+        gem_orb(ui, b.x + 18.0, b.y + 17.0, Some(green), false);
+        ui.text(s.name(), b.x + 38.0, b.y + 23.0, 15.0, WHITE);
+        if over {
+            tip = Some((s.name().into(), s.text().into()));
+            if ui.left { *selected = Some(i); }
+        }
+    }
+    ui.text("Pick a gem, then click a socket.", r.x + 18.0, r.y + r.h - 16.0, 15.0, DIM);
+    if let Some((t, l)) = tip {
+        ui.tooltip(&t, Color::new(0.3, 0.86, 0.75, 1.0), &[l]);
+    }
+    if let Some((k, j)) = action {
+        let pick = selected.take().or(if g.player.sockets[k][j].is_none() {
+            g.player.gems.iter().position(|s| s.fits(k))
+        } else {
+            None
+        });
+        if pick.map_or(true, |i| g.player.gems.get(i).is_some_and(|s| s.fits(k))) {
+            g.toggle_socket(k, j, pick);
+        }
+    }
+}
+
+pub fn passives(ui: &Ui, g: &mut Game) {
+    let r = window(ui, 760.0, 480.0, &format!("Passive Tree  -  {} point(s)", g.player.points));
+    let c = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 10.0);
+    let at = |i: usize| c + vec2(TREE[i].pos.0 * 108.0, TREE[i].pos.1 * 100.0);
+    for i in 0..TREE.len() {
+        for &l in TREE[i].links {
+            let (a, b) = (at(i) * ui.s, at(l) * ui.s);
+            let on = g.player.passives[i] && g.player.passives[l];
+            draw_line(a.x, a.y, b.x, b.y, 3.0 * ui.s, if on { GOLD_TEXT } else { Color::new(0.3, 0.26, 0.22, 1.0) });
+        }
+    }
+    let mut tip = None;
+    let mut take = None;
+    for i in 0..TREE.len() {
+        let p = at(i);
+        let q = p * ui.s;
+        let on = g.player.passives[i];
+        let open = g.player.points > 0 && can_allocate(&g.player.passives, i);
+        let col = if on {
+            GOLD_TEXT
+        } else if open {
+            Color::new(0.45, 0.6, 0.35, 1.0)
+        } else {
+            Color::new(0.24, 0.21, 0.19, 1.0)
+        };
+        draw_circle(q.x, q.y, 20.0 * ui.s, col);
+        draw_circle_lines(q.x, q.y, 20.0 * ui.s, 2.0 * ui.s, WHITE);
+        ui.centered(TREE[i].name, p.x, p.y + 37.0, 16.0, if on { WHITE } else { DIM });
+        if p.distance(ui.mouse) < 22.0 {
+            tip = Some(i);
+            if ui.left {
+                take = Some(i);
+            }
+        }
+    }
+    if let Some(i) = tip {
+        let line = if i == 0 { "Starting point".into() } else { TREE[i].stat.describe(TREE[i].value) };
+        ui.tooltip(TREE[i].name, GOLD_TEXT, &[line]);
+    }
+    if let Some(i) = take {
+        g.allocate(i);
+    }
+}
+
+pub fn character(ui: &Ui, g: &Game) {
+    let p = &g.player;
+    let s = p.stats();
+    let r = window(ui, 420.0, 500.0, "Character");
+    let rows: [(&str, String); 12] = [
+        ("Level", p.level.to_string()),
+        ("Experience", format!("{} / {}", p.xp, p.xp_needed())),
+        ("Unspent passives", p.points.to_string()),
+        ("Life", format!("{:.0} / {:.0}", p.hp, s.max_hp)),
+        ("Mana", format!("{:.0} / {:.0}", p.mana, s.max_mana)),
+        ("Damage multiplier", format!("{:.0}%", s.damage * 100.0)),
+        ("Critical strike chance", format!("{:.1}%", s.crit)),
+        ("Armour", format!("{:.0}", s.armour)),
+        ("Life leech", format!("{:.0}%", s.leech)),
+        ("Mana regeneration", format!("{:.1} /s", s.mana_regen)),
+        ("Movement speed", format!("{:.2}", s.speed)),
+        ("Area of effect", format!("{:.0}%", s.area * 100.0)),
+    ];
+    for (i, (k, v)) in rows.iter().enumerate() {
+        let y = r.y + 70.0 + i as f32 * 32.0;
+        ui.text(k, r.x + 30.0, y, 19.0, DIM);
+        ui.text(v, r.x + 270.0, y, 19.0, if i < 3 { GOLD_TEXT } else { WHITE });
+    }
+}
+
+pub fn help(ui: &Ui) -> bool {
+    let r = frame(ui, 600.0, 486.0, "ASHEN EXILE");
+    let lines = [
+        "WASD / LMB    move / attack (hold to repeat)",
+        "Right click   Fireball",
+        "Q             Frost Nova (chills)",
+        "E             Leap Slam to the cursor",
+        "Space / MMB   Dodge roll - no damage while rolling",
+        "1 / 2         Life / mana flask (kills refill)",
+        "I G P C O     Inventory, gems, passives, character, party",
+        "Tab  Map overlay    U  World map    T  Town portal",
+        "H  M  Esc     Help, mute, pause menu",
+        "",
+        "Red shapes on the ground are about to hurt: get out.",
+        "Camp: click the stash, trader or waypoint to use them.",
+    ];
+    for (i, l) in lines.iter().enumerate() {
+        ui.text(l, r.x + 44.0, r.y + 82.0 + i as f32 * 26.0, 21.0, WHITE);
+    }
+    ui.button(Rect::new(ui.w / 2.0 - 100.0, r.y + r.h - 68.0, 200.0, 44.0), "Enter")
+}
+
+/// Returns (retry area, new character).
+pub fn death(ui: &Ui, g: &Game) -> (bool, bool) {
+    let r = frame(ui, 460.0, 250.0, "YOU HAVE DIED");
+    ui.centered(&format!("Level {}   Area {}   {} kills", g.player.level, g.area, g.kills), ui.w / 2.0, r.y + 74.0, 20.0, DIM);
+    let a = ui.button(Rect::new(r.x + 90.0, r.y + 100.0, 280.0, 46.0), "Retry area (R)");
+    let b = ui.button(Rect::new(r.x + 90.0, r.y + 160.0, 280.0, 46.0), "New character");
+    (a, b)
+}
+
+pub enum PauseChoice {
+    Resume,
+    Help,
+    Options,
+    CharacterSelect,
+}
+
+/// Pause menu. `confirm` asks twice before wiping the character.
+pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
+    let r = window(ui, 420.0, 340.0, "PAUSED");
+    ui.centered(&format!("Level {}   {}   {} kills", g.player.level, crate::hud::area_name(g.area), g.kills), ui.w / 2.0, r.y + 70.0, 19.0, DIM);
+    let x = r.x + 70.0;
+    let mut out = None;
+    if ui.button(Rect::new(x, r.y + 96.0, 280.0, 46.0), "Resume (Esc)") {
+        out = Some(PauseChoice::Resume);
+    }
+    if ui.button(Rect::new(x, r.y + 154.0, 280.0, 46.0), "Controls") {
+        out = Some(PauseChoice::Help);
+    }
+    if ui.button(Rect::new(x, r.y + 212.0, 280.0, 46.0), "Options") {
+        out = Some(PauseChoice::Options);
+    }
+    if ui.button(Rect::new(x, r.y + 270.0, 280.0, 46.0), "Character Selection") {
+        out = Some(PauseChoice::CharacterSelect);
+    }
+    out
+}
+
+/// Ornate panel used by the front-end screens.
+fn ornate(ui: &Ui, r: Rect) {
+    ui.rect(Rect::new(r.x - 8.0, r.y - 8.0, r.w + 16.0, r.h + 16.0), Color::new(0.03, 0.025, 0.02, 0.97));
+    ui.rect(r, Color::new(0.07, 0.06, 0.05, 0.95));
+    ui.border(Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0), Color::new(0.55, 0.44, 0.27, 1.0));
+    ui.border(Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0), Color::new(0.28, 0.22, 0.15, 1.0));
+    // Corner studs and a crest on the top edge.
+    for (x, y) in [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)] {
+        draw_poly(x * ui.s, y * ui.s, 4, 9.0 * ui.s, 45.0, Color::new(0.62, 0.5, 0.3, 1.0));
+    }
+    let cx = r.x + r.w / 2.0;
+    draw_poly(cx * ui.s, (r.y - 6.0) * ui.s, 4, 18.0 * ui.s, 45.0, Color::new(0.2, 0.15, 0.1, 1.0));
+    draw_poly_lines(cx * ui.s, (r.y - 6.0) * ui.s, 4, 18.0 * ui.s, 45.0, 2.0 * ui.s, Color::new(0.62, 0.5, 0.3, 1.0));
+    draw_circle(cx * ui.s, (r.y - 6.0) * ui.s, 5.0 * ui.s, Color::new(0.7, 0.15, 0.1, 1.0));
+}
+
+/// Black hint bar along the bottom of the front-end screens.
+fn hint_bar(ui: &Ui, hints: &[(&str, &str)]) {
+    let y = ui.h - 56.0;
+    ui.rect(Rect::new(ui.w * 0.18, y, ui.w * 0.64, 34.0), Color::new(0.0, 0.0, 0.0, 0.8));
+    let total: f32 = hints.iter().map(|(k, t)| ui.width(k, 17.0) + ui.width(t, 18.0) + 56.0).sum();
+    let mut x = ui.w / 2.0 - total / 2.0;
+    for (k, t) in hints {
+        let kw = ui.width(k, 17.0) + 14.0;
+        ui.border(Rect::new(x, y + 7.0, kw, 21.0), Color::new(0.6, 0.6, 0.6, 1.0));
+        ui.text(k, x + 7.0, y + 23.0, 17.0, WHITE);
+        x += kw + 10.0;
+        ui.text(t, x, y + 23.0, 18.0, Color::new(0.85, 0.83, 0.8, 1.0));
+        x += ui.width(t, 18.0) + 32.0;
+    }
+}
+
+/// Title screen. Returns true when the player asks to play.
+pub fn title(ui: &Ui, time: f32) -> bool {
+    // Darken the scene towards the edges, like a dusk vignette.
+    ui.rect(Rect::new(0.0, 0.0, ui.w, ui.h), Color::new(0.02, 0.02, 0.05, 0.55));
+    for i in 0..12 {
+        let t = i as f32 / 12.0;
+        ui.rect(Rect::new(0.0, ui.h * (0.55 + t * 0.45), ui.w, ui.h * 0.05), Color::new(0.0, 0.0, 0.0, 0.08));
+    }
+    let cx = ui.w / 2.0;
+    let cy = ui.h * 0.3;
+    // Crest: a red shield behind the name, with flanking wings of bars.
+    let s = ui.s;
+    draw_poly(cx * s, (cy + 4.0) * s, 6, 108.0 * s, 0.0, Color::new(0.08, 0.06, 0.05, 0.95));
+    draw_poly(cx * s, (cy + 4.0) * s, 6, 96.0 * s, 0.0, Color::new(0.42, 0.06, 0.05, 0.95));
+    draw_poly_lines(cx * s, (cy + 4.0) * s, 6, 108.0 * s, 0.0, 3.0 * s, Color::new(0.66, 0.56, 0.4, 1.0));
+    for side in [-1.0f32, 1.0] {
+        for k in 0..5 {
+            let k = k as f32;
+            let x0 = cx + side * (112.0 + k * 22.0);
+            let len = 70.0 - k * 10.0;
+            draw_line(x0 * s, (cy - 30.0 + k * 4.0) * s, (x0 + side * 18.0) * s, (cy - 30.0 + len) * s, 5.0 * s, Color::new(0.6, 0.55, 0.48, 0.9));
+        }
+    }
+    let glow = 0.85 + 0.15 * (time * 1.7).sin();
+    ui.centered("ASHEN", cx, cy - 8.0, 52.0, Color::new(0.9 * glow, 0.86 * glow, 0.78 * glow, 1.0));
+    ui.centered("EXILE", cx, cy + 50.0, 64.0, Color::new(0.92, 0.88, 0.8, 1.0));
+    ui.centered("an online action role-playing game", cx, cy + 150.0, 20.0, GOLD_TEXT);
+    ui.text("By playing, you agree to have fun.", ui.w - 330.0, 90.0, 16.0, GOLD_TEXT);
+    ui.text("Ashen Exile 0.2", ui.w - 150.0, ui.h - 16.0, 16.0, DIM);
+    let pulse = 0.6 + 0.4 * (time * 2.5).sin().abs();
+    ui.centered("Click to play", cx, ui.h * 0.72, 26.0, Color::new(1.0, 1.0, 1.0, pulse));
+    hint_bar(ui, &[("Enter", "Press to Play"), ("H", "Controls")]);
+    ui.left || is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space)
+}
+
+pub enum SelectChoice {
+    Play,
+    Create,
+    Delete,
+    Back,
+}
+
+/// Character selection: a framed list on the left with "Create Character" and every saved hero.
+/// `chosen` is the highlighted row; `confirm` is set while a delete waits for a second press.
+pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, confirm: bool) -> Option<SelectChoice> {
+    // Sky gradient at the top and dark ground at the bottom frame the 3D hero.
+    let r = Rect::new(60.0, 130.0, 400.0, ui.h - 230.0);
+    ornate(ui, r);
+    // Gothic crest above the frame.
+    let cx = r.x + r.w / 2.0;
+    let iron = Color::new(0.33, 0.3, 0.28, 1.0);
+    for i in 0..9 {
+        let t = i as f32 / 8.0;
+        let x = r.x + 30.0 + t * (r.w - 60.0);
+        let h = 18.0 + (1.0 - (t - 0.5).abs() * 2.0) * 34.0;
+        draw_line(x * ui.s, r.y * ui.s, (x + (0.5 - t) * 20.0) * ui.s, (r.y - h) * ui.s, 3.0 * ui.s, iron);
+    }
+    draw_poly(cx * ui.s, (r.y - 48.0) * ui.s, 8, 22.0 * ui.s, 22.5, iron);
+    draw_poly(cx * ui.s, (r.y - 48.0) * ui.s, 8, 15.0 * ui.s, 22.5, Color::new(0.08, 0.07, 0.07, 1.0));
+    draw_line((cx - 10.0) * ui.s, (r.y - 48.0) * ui.s, (cx + 10.0) * ui.s, (r.y - 48.0) * ui.s, 3.0 * ui.s, iron);
+    draw_line(cx * ui.s, (r.y - 58.0) * ui.s, cx * ui.s, (r.y - 38.0) * ui.s, 3.0 * ui.s, iron);
+
+    ui.text("Filter Characters:", r.x + 16.0, r.y + 32.0, 17.0, DIM);
+    let filter = Rect::new(r.x + 160.0, r.y + 14.0, r.w - 214.0, 26.0);
+    ui.rect(filter, Color::new(0.0, 0.0, 0.0, 0.85));
+    ui.border(filter, Color::new(0.3, 0.27, 0.24, 1.0));
+    ui.text("[Show All]", filter.x + 8.0, r.y + 33.0, 17.0, WHITE);
+    // Bin icon for delete.
+    let bin = Rect::new(r.x + r.w - 44.0, r.y + 14.0, 26.0, 26.0);
+    ui.border(bin, Color::new(0.45, 0.42, 0.38, 1.0));
+    ui.centered("x", bin.x + 13.0, bin.y + 19.0, 17.0, DIM);
+    let mut out = None;
+    if bin.contains(ui.mouse) && ui.left {
+        out = Some(SelectChoice::Delete);
+    }
+    let full = heroes.len() >= crate::save::MAX_CHARACTERS;
+    let list = Rect::new(r.x + 10.0, r.y + 50.0, r.w - 32.0, r.h - 60.0);
+    let create = Rect::new(list.x, list.y, list.w, 74.0);
+    let over_c = create.contains(ui.mouse) && !full;
+    ui.rect(create, Color::new(0.0, 0.0, 0.0, if over_c { 0.75 } else { 0.55 }));
+    ui.text(if full { "Character slots full" } else { "Create Character" }, create.x + 6.0, create.y + 20.0, 20.0, if full { DIM } else { GOLD_TEXT });
+    ui.centered("+", create.x + create.w / 2.0, create.y + 60.0, 40.0, Color::new(0.85, 0.7, 0.4, if full { 0.3 } else { 1.0 }));
+    if over_c && ui.left {
+        out = Some(SelectChoice::Create);
+    }
+    // Scroll bar on the right edge of the list.
+    let bar = Rect::new(r.x + r.w - 18.0, list.y, 6.0, list.h);
+    ui.rect(bar, Color::new(0.0, 0.0, 0.0, 0.7));
+    let rows_fit = ((list.h - create.h) / 96.0).floor().max(1.0);
+    let frac = (rows_fit / heroes.len().max(1) as f32).min(1.0);
+    ui.rect(Rect::new(bar.x, bar.y, bar.w, bar.h * frac), Color::new(0.4, 0.36, 0.3, 1.0));
+    for (i, h) in heroes.iter().enumerate() {
+        let row = Rect::new(list.x, create.y + create.h + 4.0 + i as f32 * 96.0, list.w, 92.0);
+        if row.y + row.h > r.y + r.h { break; }
+        let over = row.contains(ui.mouse);
+        if over && ui.left {
+            if *chosen == i { out = Some(SelectChoice::Play); }
+            *chosen = i;
+        }
+        let picked = *chosen == i;
+        ui.rect(row, Color::new(0.0, 0.0, 0.0, 0.6));
+        if picked {
+            ui.border(row, Color::new(0.95, 0.88, 0.45, 1.0));
+            // Arrow marker outside the frame, pointing at the chosen hero.
+            let ay = row.y + row.h / 2.0;
+            draw_triangle(vec2(r.x - 46.0, ay - 14.0) * ui.s, vec2(r.x - 46.0, ay + 14.0) * ui.s, vec2(r.x - 18.0, ay) * ui.s, Color::new(0.95, 0.75, 0.3, 1.0));
+        } else if over {
+            ui.border(row, DIM);
+        }
+        ui.text(&format!("EXILE_{}", i + 1), row.x + 6.0, row.y + 19.0, 20.0, GOLD_TEXT);
+        // Portrait.
+        let pr = Rect::new(row.x + 10.0, row.y + 26.0, 84.0, 60.0);
+        ui.rect(pr, Color::new(0.22 + 0.05 * (i % 3) as f32, 0.07, 0.05, 1.0));
+        ui.border(pr, Color::new(0.35, 0.38, 0.5, 1.0));
+        draw_circle((pr.x + 42.0) * ui.s, (pr.y + 24.0) * ui.s, 13.0 * ui.s, Color::new(0.72, 0.55, 0.43, 1.0));
+        draw_rectangle((pr.x + 26.0) * ui.s, (pr.y + 9.0) * ui.s, 32.0 * ui.s, 8.0 * ui.s, Color::new(0.2, 0.14, 0.1, 1.0));
+        draw_triangle(vec2(pr.x + 14.0, pr.y + 60.0) * ui.s, vec2(pr.x + 70.0, pr.y + 60.0) * ui.s, vec2(pr.x + 42.0, pr.y + 36.0) * ui.s, Color::new(0.55, 0.12, 0.1, 1.0));
+        let act = (h.area.max(1) - 1) / AREAS_PER_ACT + 1;
+        let lines = [
+            format!("Level {} Exile", h.level),
+            format!("Act {}: {}", act, crate::hud::area_name(h.area)),
+            "Standard League".to_string(),
+        ];
+        for (j, l) in lines.iter().enumerate() {
+            let y = row.y + 26.0 + j as f32 * 21.0;
+            ui.rect(Rect::new(row.x + 100.0, y, row.w - 150.0, 19.0), Color::new(0.28, 0.2, 0.1, if j == 0 { 0.7 } else { 0.4 }));
+            ui.text(l, row.x + 108.0, y + 15.0, 15.0, Color::new(0.72, 0.65, 0.52, 1.0));
+        }
+        // League banner with a pointed tail.
+        let b = Rect::new(row.x + row.w - 42.0, row.y + 6.0, 32.0, 72.0);
+        ui.rect(b, Color::new(0.08, 0.17, 0.4, 1.0));
+        draw_triangle(vec2(b.x, b.y + b.h) * ui.s, vec2(b.x + b.w, b.y + b.h) * ui.s, vec2(b.x + b.w / 2.0, b.y + b.h + 10.0) * ui.s, Color::new(0.08, 0.17, 0.4, 1.0));
+        draw_circle_lines((b.x + 16.0) * ui.s, (b.y + 30.0) * ui.s, 9.0 * ui.s, 1.5 * ui.s, Color::new(0.7, 0.6, 0.35, 1.0));
+    }
+    if confirm {
+        let c = Rect::new(ui.w / 2.0 - 220.0, ui.h / 2.0 - 70.0, 440.0, 140.0);
+        ornate(ui, c);
+        ui.centered(&format!("Delete Exile_{}?", *chosen + 1), c.x + c.w / 2.0, c.y + 40.0, 22.0, WHITE);
+        ui.centered("This cannot be undone.", c.x + c.w / 2.0, c.y + 68.0, 18.0, DIM);
+        ui.centered("Press Delete again to confirm, Esc to cancel", c.x + c.w / 2.0, c.y + 104.0, 17.0, GOLD_TEXT);
+    }
+    hint_bar(ui, &[("Enter", "Select Character"), ("Del", "Delete Character"), ("Esc", "Log Out"), ("N", "Create Character")]);
+    if is_key_pressed(KeyCode::Up) { *chosen = chosen.saturating_sub(1); }
+    if is_key_pressed(KeyCode::Down) { *chosen = (*chosen + 1).min(heroes.len().saturating_sub(1)); }
+    if is_key_pressed(KeyCode::Enter) { out = Some(SelectChoice::Play); }
+    if is_key_pressed(KeyCode::N) && !full { out = Some(SelectChoice::Create); }
+    if is_key_pressed(KeyCode::Delete) || is_key_pressed(KeyCode::Backspace) { out = Some(SelectChoice::Delete); }
+    if is_key_pressed(KeyCode::Escape) { out = Some(SelectChoice::Back); }
+    out
+}
+
+/// Party window: room code, members with level, area and life, invite and leave.
+pub fn party(ui: &Ui, g: &Game) {
+    let r = window(ui, 520.0, 470.0, "Party");
+    let online = crate::online::in_room();
+    let code = crate::online::room_code();
+    if online {
+        ui.text(&format!("Room {code}"), r.x + 30.0, r.y + 70.0, 19.0, DIM);
+    } else {
+        ui.text("You are not in a party.", r.x + 30.0, r.y + 70.0, 19.0, DIM);
+    }
+    let mut rows = vec![crate::online::Member {
+        name: "You".into(), level: g.player.level, area: g.area,
+        life: (g.player.hp / g.player.stats().max_hp).clamp(0.0, 1.0), leader: crate::online::is_leader(),
+    }];
+    if online { rows.extend(crate::online::party()); }
+    for (i, m) in rows.iter().enumerate() {
+        let y = r.y + 92.0 + i as f32 * 62.0;
+        let row = Rect::new(r.x + 24.0, y, r.w - 48.0, 54.0);
+        ui.rect(row, Color::new(0.0, 0.0, 0.0, 0.45));
+        ui.border(row, Color::new(0.3, 0.24, 0.16, 1.0));
+        let name = if m.leader { format!("{}  (leader)", m.name) } else { m.name.clone() };
+        ui.text(&name, row.x + 12.0, row.y + 22.0, 19.0, if i == 0 { GOLD_TEXT } else { WHITE });
+        ui.text(&format!("Level {}  ·  {}", m.level, crate::hud::area_name(m.area)), row.x + 12.0, row.y + 44.0, 16.0, DIM);
+        let bar = Rect::new(row.x + row.w - 150.0, row.y + 20.0, 136.0, 12.0);
+        ui.rect(bar, Color::new(0.15, 0.03, 0.03, 1.0));
+        ui.rect(Rect::new(bar.x, bar.y, bar.w * m.life, bar.h), Color::new(0.75, 0.12, 0.1, 1.0));
+        ui.border(bar, Color::new(0.4, 0.3, 0.2, 1.0));
+    }
+    let y = r.y + r.h - 70.0;
+    if online {
+        if ui.button(Rect::new(r.x + 40.0, y, 200.0, 44.0), "Invite") { crate::online::action(1); }
+        if ui.button(Rect::new(r.x + r.w - 240.0, y, 200.0, 44.0), "Leave Party") { crate::online::action(2); }
+    } else if cfg!(target_arch = "wasm32") {
+        if ui.button(Rect::new(r.x + r.w / 2.0 - 120.0, y, 240.0, 44.0), "Find a Party") { crate::online::action(3); }
+    } else {
+        ui.centered("Parties are available in the browser version.", ui.w / 2.0, y + 26.0, 17.0, DIM);
+    }
+}
+
+/// Options window. Returns true when something changed.
+pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
+    let r = window(ui, 560.0, 560.0, "Options");
+    let before = *s;
+    ui.text("AUDIO", r.x + 30.0, r.y + 76.0, 18.0, GOLD_TEXT);
+    ui.text("Master volume", r.x + 30.0, r.y + 108.0, 18.0, WHITE);
+    let bar = Rect::new(r.x + 220.0, r.y + 94.0, 260.0, 16.0);
+    ui.rect(bar, Color::new(0.0, 0.0, 0.0, 0.8));
+    ui.rect(Rect::new(bar.x, bar.y, bar.w * s.volume, bar.h), Color::new(0.7, 0.55, 0.3, 1.0));
+    ui.border(bar, Color::new(0.5, 0.4, 0.25, 1.0));
+    ui.text(&format!("{:.0}%", s.volume * 100.0), bar.x + bar.w + 10.0, r.y + 108.0, 17.0, DIM);
+    let grab = Rect::new(bar.x - 6.0, bar.y - 8.0, bar.w + 12.0, bar.h + 16.0);
+    if grab.contains(ui.mouse) && is_mouse_button_down(MouseButton::Left) {
+        s.volume = ((ui.mouse.x - bar.x) / bar.w).clamp(0.0, 1.0);
+    }
+    let toggle = |label: &str, y: f32, on: &mut bool| {
+        ui.text(label, r.x + 30.0, y + 18.0, 18.0, WHITE);
+        let b = Rect::new(r.x + 220.0, y, 110.0, 26.0);
+        let over = b.contains(ui.mouse);
+        ui.rect(b, if *on { Color::new(0.3, 0.22, 0.1, 1.0) } else { Color::new(0.1, 0.08, 0.07, 1.0) });
+        ui.border(b, if over { GOLD_TEXT } else { Color::new(0.5, 0.4, 0.25, 1.0) });
+        ui.centered(if *on { "On" } else { "Off" }, b.x + b.w / 2.0, b.y + 19.0, 17.0, WHITE);
+        if over && ui.left { *on = !*on; }
+    };
+    let mut sound = !s.muted;
+    toggle("Sound (M)", r.y + 126.0, &mut sound);
+    s.muted = !sound;
+    ui.text("GRAPHICS", r.x + 30.0, r.y + 190.0, 18.0, GOLD_TEXT);
+    toggle("Shadows", r.y + 202.0, &mut s.shadows);
+    toggle("Show FPS (F3)", r.y + 238.0, &mut s.show_fps);
+    ui.text("CONTROLS", r.x + 30.0, r.y + 300.0, 18.0, GOLD_TEXT);
+    let keys = [
+        ("Move", "WASD / Left mouse"), ("Fireball", "Right mouse"), ("Frost Nova / Leap Slam", "Q / E"),
+        ("Dodge roll", "Space"), ("Flasks", "1 / 2"), ("Inventory · Gems · Passives", "I · G · P"),
+        ("Character · Party", "C · O"), ("Map · World map · Portal", "Tab · U · T"),
+    ];
+    for (i, (k, v)) in keys.iter().enumerate() {
+        let y = r.y + 326.0 + i as f32 * 24.0;
+        ui.text(k, r.x + 30.0, y, 16.0, DIM);
+        ui.text(v, r.x + 330.0, y, 16.0, WHITE);
+    }
+    *s != before
+}
+
+/// A column of item rows; returns the clicked row. `price` adds a gold figure.
+fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], price: &dyn Fn(&Item) -> Option<u32>, tip: &mut Option<Item>) -> Option<usize> {
+    let mut hit = None;
+    for i in 0..rows {
+        let b = Rect::new(x, y + i as f32 * 27.0, w, 24.0);
+        ui.rect(b, Color::new(0.12, 0.1, 0.09, 1.0));
+        if let Some(it) = items.get(i) {
+            ui.text(&it.name, b.x + 6.0, b.y + 17.0, 15.0, rarity_color(it.rarity));
+            if let Some(p) = price(it) {
+                let t = format!("{p} g");
+                ui.text(&t, b.x + b.w - ui.width(&t, 15.0) - 6.0, b.y + 17.0, 15.0, GOLD_TEXT);
+            }
+            if b.contains(ui.mouse) {
+                ui.border(b, GOLD_TEXT);
+                *tip = Some(it.clone());
+                if ui.left {
+                    hit = Some(i);
+                }
+            }
+        }
+    }
+    hit
+}
+
+fn show_tip(ui: &Ui, tip: Option<Item>) {
+    if let Some(it) = tip {
+        let mut lines = item_lines(&it);
+        lines.push(format!("Sells for {} gold", crate::sim::sell_price(&it)));
+        ui.tooltip(&it.name, rarity_color(it.rarity), &lines);
+    }
+}
+
+pub fn stash(ui: &Ui, g: &mut Game) {
+    let r = window(ui, 820.0, 540.0, "Stash");
+    let mut tip = None;
+    let none = |_: &Item| None;
+    ui.text(&format!("Personal tab  {} / {}", g.stash.len(), STASH_SIZE), r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    ui.text(&format!("Inventory  {} / {}", g.player.inventory.len(), crate::sim::INVENTORY_SIZE), r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    // Two columns of the stash on the left half, scrolled to the newest items.
+    let half = 30;
+    let a = item_column(ui, r.x + 24.0, r.y + 80.0, 182.0, 15, &g.stash[..g.stash.len().min(half / 2)], &none, &mut tip);
+    let b = item_column(ui, r.x + 212.0, r.y + 80.0, 182.0, 15, g.stash.get(15..).unwrap_or(&[]), &none, &mut tip).map(|i| i + 15);
+    let inv = item_column(ui, r.x + 424.0, r.y + 80.0, 372.0, 15, &g.player.inventory, &none, &mut tip);
+    ui.text("Click an item to move it between stash and inventory.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
+    show_tip(ui, tip);
+    if let Some(i) = a.or(b) {
+        g.from_stash(i);
+    }
+    if let Some(i) = inv {
+        g.to_stash(i);
+    }
+}
+
+pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
+    let r = window(ui, 820.0, 540.0, if smith { "Brannoc, the Weaponsmith" } else { "Orla, the Trader" });
+    let mut tip = None;
+    ui.text(&format!("Gold: {}", g.gold), r.x + r.w - 160.0, r.y + 34.0, 20.0, GOLD_TEXT);
+    ui.text("Wares (click to buy)", r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    ui.text("Your items (click to sell)", r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    let stock = if smith { &g.smith_stock } else { &g.vendor_stock };
+    let buy = item_column(ui, r.x + 24.0, r.y + 80.0, 372.0, 15, stock, &|i| Some(buy_price(i)), &mut tip);
+    let sell = item_column(ui, r.x + 424.0, r.y + 80.0, 372.0, 15, &g.player.inventory, &|i| Some(sell_price(i)), &mut tip);
+    ui.text("Stock changes each time you return to camp.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
+    show_tip(ui, tip);
+    if let Some(i) = buy {
+        if !g.buy_from(smith, i) {
+            g.message = ("Not enough gold or inventory space".into(), 2.0);
+        }
+    }
+    if let Some(i) = sell {
+        g.sell(i);
+    }
+}
+
+pub const AREAS_PER_ACT: u32 = 8;
+/// Node layout of one act on the world map, as fractions of the parchment.
+const NODES: [(f32, f32); 9] = [
+    (0.12, 0.72), // camp
+    (0.22, 0.52),
+    (0.34, 0.66),
+    (0.44, 0.42),
+    (0.56, 0.58),
+    (0.63, 0.30),
+    (0.74, 0.48),
+    (0.82, 0.70),
+    (0.90, 0.36),
+];
+
+/// World map in the style of an illustrated survey. Returns the chosen area when travel is allowed.
+pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> Option<u32> {
+    use crate::mesh::hash;
+    let s = ui.s;
+    ui.rect(Rect::new(0.0, 0.0, ui.w, ui.h), Color::new(0.0, 0.0, 0.0, 0.6));
+    let r = Rect::new(30.0, 40.0, ui.w - 60.0, ui.h - 170.0);
+    let acts = (g.max_area.max(1) - 1) / AREAS_PER_ACT + 1;
+    *act = (*act).clamp(1, acts);
+    let seed = *act * 977;
+    // Parchment with burnt edges.
+    ui.rect(Rect::new(r.x - 8.0, r.y - 8.0, r.w + 16.0, r.h + 16.0), Color::new(0.05, 0.04, 0.03, 1.0));
+    ui.rect(r, Color::new(0.47, 0.37, 0.24, 1.0));
+    for i in 0..14 {
+        let t = i as f32 * 4.0;
+        ui.border(Rect::new(r.x + t, r.y + t, r.w - 2.0 * t, r.h - 2.0 * t), Color::new(0.12, 0.08, 0.04, 0.2 - i as f32 * 0.013));
+    }
+    let at = |f: (f32, f32)| vec2(r.x + f.0 * r.w, r.y + f.1 * r.h);
+    // Stains and lowlands.
+    for i in 0..40 {
+        let p = at((hash(seed + i * 7), hash(seed + i * 7 + 1)));
+        let rad = 20.0 + hash(seed + i * 7 + 2) * 70.0;
+        draw_circle(p.x * s, p.y * s, rad * s, Color::new(0.38, 0.29, 0.18, 0.18));
+    }
+    // A lake and a river winding across.
+    let lake = at((0.5 + hash(seed + 3) * 0.2 - 0.1, 0.82));
+    for k in 0..6 {
+        draw_circle((lake.x + (k as f32 - 2.5) * 40.0) * s, (lake.y + (k % 2) as f32 * 14.0) * s, 50.0 * s, Color::new(0.23, 0.25, 0.22, 0.9));
+    }
+    let mut prev = at((0.0, 0.2));
+    for k in 1..=40 {
+        let t = k as f32 / 40.0;
+        let p = at((t, 0.2 + t * 0.55 + (t * 9.0 + *act as f32).sin() * 0.05));
+        draw_line(prev.x * s, prev.y * s, p.x * s, p.y * s, 7.0 * s, Color::new(0.25, 0.27, 0.24, 0.85));
+        prev = p;
+    }
+    // Forests: clusters of little inked trees, kept off the route.
+    for c in 0..26 {
+        let centre = (hash(seed + 100 + c * 3), hash(seed + 101 + c * 3));
+        if NODES.iter().any(|n| (n.0 - centre.0).abs() < 0.06 && (n.1 - centre.1).abs() < 0.08) {
+            continue;
+        }
+        for t in 0..18 {
+            let p = at((centre.0 + (hash(seed + c * 50 + t) - 0.5) * 0.09, centre.1 + (hash(seed + c * 50 + t + 25) - 0.5) * 0.12));
+            if !r.contains(p) {
+                continue;
+            }
+            let (x, y) = (p.x * s, p.y * s);
+            draw_triangle(vec2(x, y - 10.0 * s), vec2(x - 6.0 * s, y + 4.0 * s), vec2(x + 6.0 * s, y + 4.0 * s), Color::new(0.16, 0.13, 0.08, 0.95));
+            draw_triangle_lines(vec2(x, y - 10.0 * s), vec2(x - 6.0 * s, y + 4.0 * s), vec2(x + 6.0 * s, y + 4.0 * s), 1.0 * s, Color::new(0.08, 0.06, 0.03, 1.0));
+        }
+    }
+    // Region names in faded ink.
+    for (i, name) in ["Cinder Reach", "The Salt Fens", "Greywood"].iter().enumerate() {
+        let p = at((0.18 + i as f32 * 0.3, 0.14 + (i % 2) as f32 * 0.74));
+        ui.text(name, p.x, p.y, 26.0, Color::new(0.2, 0.15, 0.09, 0.55));
+    }
+    // Areas of this act.
+    let first = (*act - 1) * AREAS_PER_ACT + 1;
+    let area_at = |i: usize| if i == 0 { TOWN } else { first + i as u32 - 1 };
+    // Dashed trail between consecutive nodes.
+    for i in 0..NODES.len() - 1 {
+        let (a, b) = (at(NODES[i]), at(NODES[i + 1]));
+        let open = area_at(i + 1) <= g.max_area;
+        let n = (a.distance(b) / 12.0) as usize;
+        for k in (0..n).step_by(2) {
+            let p = a.lerp(b, k as f32 / n as f32);
+            let q = a.lerp(b, (k as f32 + 1.0) / n as f32);
+            draw_line(p.x * s, p.y * s, q.x * s, q.y * s, 2.5 * s, if open { Color::new(0.93, 0.88, 0.74, 0.9) } else { Color::new(0.2, 0.15, 0.1, 0.5) });
+        }
+    }
+    let mut out = None;
+    let mut tip = None;
+    for i in 0..NODES.len() {
+        let area = area_at(i);
+        let p = at(NODES[i]);
+        let open = area <= g.max_area;
+        let here = area == g.area;
+        // Ruin silhouette beside the node.
+        for b in 0..4 {
+            let bx = p.x + 16.0 + b as f32 * 9.0;
+            let bh = 10.0 + hash(seed + i as u32 * 9 + b) * 16.0;
+            ui.rect(Rect::new(bx, p.y - bh + 4.0, 8.0, bh), Color::new(0.78, 0.72, 0.6, if open { 0.9 } else { 0.35 }));
+        }
+        let over = p.distance(ui.mouse) < 16.0;
+        let rad = if over { 12.0 } else { 10.0 };
+        draw_circle(p.x * s, p.y * s, (rad + 3.0) * s, Color::new(0.08, 0.06, 0.04, 1.0));
+        draw_circle(p.x * s, p.y * s, rad * s, if open { Color::new(0.2, 0.5, 0.9, 1.0) } else { Color::new(0.3, 0.28, 0.25, 1.0) });
+        if open {
+            draw_circle((p.x - 3.0) * s, (p.y - 3.0) * s, 3.5 * s, Color::new(0.75, 0.9, 1.0, 0.9));
+        }
+        if here {
+            let bob = (time * 3.0).sin() * 3.0;
+            let y = p.y - 26.0 + bob;
+            draw_triangle(vec2(p.x * s, (y + 12.0) * s), vec2((p.x - 7.0) * s, y * s), vec2((p.x + 7.0) * s, y * s), Color::new(0.95, 0.85, 0.3, 1.0));
+        }
+        let name = crate::hud::area_name(area);
+        ui.centered(name, p.x, p.y + 30.0, if i == 0 { 22.0 } else { 18.0 }, if open { Color::new(0.97, 0.94, 0.85, 1.0) } else { Color::new(0.25, 0.19, 0.12, 0.8) });
+        if over {
+            tip = Some((area, open));
+            if open && travel && ui.left && !here {
+                out = Some(area);
+            }
+        }
+    }
+    // Cartouche and compass.
+    let c = Rect::new(r.x + 40.0, r.y + r.h - 110.0, 250.0, 80.0);
+    ui.rect(c, Color::new(0.55, 0.45, 0.3, 0.95));
+    ui.border(c, Color::new(0.2, 0.15, 0.09, 1.0));
+    for (k, l) in ["The Ashen Reach, as walked", "by exiles of the Ember Camp.", "Survey of the year of cinders."].iter().enumerate() {
+        ui.centered(l, c.x + c.w / 2.0, c.y + 24.0 + k as f32 * 20.0, 15.0, Color::new(0.2, 0.14, 0.08, 1.0));
+    }
+    let cp = vec2(r.x + r.w - 90.0, r.y + 90.0);
+    for k in 0..8 {
+        let a = k as f32 / 8.0 * std::f32::consts::TAU;
+        let len = if k % 2 == 0 { 55.0 } else { 30.0 };
+        let tipp = cp + Vec2::from_angle(a) * len;
+        let side = Vec2::from_angle(a + 1.57) * 8.0;
+        draw_triangle((cp + side) * s, (cp - side) * s, tipp * s, Color::new(0.6, 0.48, 0.2, 0.9));
+    }
+    draw_circle_lines(cp.x * s, cp.y * s, 34.0 * s, 2.0 * s, Color::new(0.3, 0.22, 0.1, 1.0));
+    // Title banner and act tabs.
+    let t = Rect::new(ui.w / 2.0 - 110.0, r.y - 22.0, 220.0, 38.0);
+    ui.rect(t, Color::new(0.1, 0.08, 0.06, 1.0));
+    ui.border(t, GOLD_TEXT);
+    ui.centered("WORLD", t.x + t.w / 2.0, t.y + 28.0, 26.0, GOLD_TEXT);
+    for a in 1..=acts.min(6) {
+        let b = Rect::new(ui.w / 2.0 - acts.min(6) as f32 * 40.0 + (a - 1) as f32 * 80.0, t.y + 42.0, 76.0, 24.0);
+        ui.rect(b, Color::new(0.08, 0.06, 0.05, if a == *act { 1.0 } else { 0.7 }));
+        ui.border(b, if a == *act { GOLD_TEXT } else { DIM });
+        ui.centered(&format!("ACT {a}"), b.x + b.w / 2.0, b.y + 18.0, 16.0, if a == *act { WHITE } else { DIM });
+        if b.contains(ui.mouse) && ui.left {
+            *act = a;
+        }
+    }
+    close_button(ui, Rect::new(r.x, r.y - 8.0, r.w + 8.0, 60.0));
+    let hint = if travel { "Click a discovered waypoint to travel" } else { "Travel from the waypoint in Ember Camp   ·   Esc: close" };
+    ui.centered(hint, ui.w / 2.0, r.y + r.h + 26.0, 18.0, WHITE);
+    if let Some((area, open)) = tip {
+        let name = crate::hud::area_name(area).to_string();
+        let line = if area == TOWN { "Town".to_string() } else if open { format!("Area level {area}") } else { "Undiscovered".to_string() };
+        ui.tooltip(&name, GOLD_TEXT, &[line]);
+    }
+    out
+}

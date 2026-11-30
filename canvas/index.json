@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "boards": [
+    {
+      "id": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "name": "Untitled"
+    }
+  ],
+  "documents": [
+    {
+      "id": "gdd",
+      "title": "Ashen Exile design"
+    }
+  ],
+  "mainDocumentId": "gdd"
+}

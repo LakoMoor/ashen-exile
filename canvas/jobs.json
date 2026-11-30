@@ -1,0 +1,242 @@
+[
+  {
+    "recoveryId": "b74af484-0d54-4724-8c2d-29e54acd66f5",
+    "inputRevision": "24187351bc3e202fccfc294437a06ecd3092c59af3616434ce2057c5cbe0ebd8",
+    "id": "c180f49b-ba50-43b9-9559-868024c82ab2",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.121Z",
+    "status": "failed",
+    "title": "A sprite sheet of 8 square dark fantasy skill icons in an exact grid of 4 columns by 2 rows filling the whole image edge to edge, no gaps, no text. Row 1: sword slash, fireball, frost nova ring, leapi",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "icons"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "A sprite sheet of 8 square dark fantasy skill icons in an exact grid of 4 columns by 2 rows filling the whole image edge to edge, no gaps, no text. Row 1: sword slash, fireball, frost nova ring, leaping ground slam. Row 2: dodge roll boot, red life flask, blue mana flask, gold coin pouch.",
+      "resolution": "1K",
+      "aspectRatio": "16:9",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  },
+  {
+    "recoveryId": "be8d1cf2-fceb-44df-b28d-12e9522b75ce",
+    "inputRevision": "9b58b9c8c332b36c1596fcb896864cd2bbb3314f69d9ab4d7694e2809523018d",
+    "id": "56a3c53f-e19d-437f-81be-53c034843cd3",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.121Z",
+    "status": "failed",
+    "title": "Seamless tileable top-down texture of dark cracked flagstones dusted with ash, muted grey-brown, even flat lighting, low contrast, no objects, no text, fills the whole image.",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "ground"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "Seamless tileable top-down texture of dark cracked flagstones dusted with ash, muted grey-brown, even flat lighting, low contrast, no objects, no text, fills the whole image.",
+      "resolution": "1K",
+      "aspectRatio": "1:1",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  },
+  {
+    "recoveryId": "c932b369-bd37-4f7f-b2f3-511932a60e92",
+    "inputRevision": "a95f0efad7a8b1972ac9c230e12eb590ab8994c6fe6adfd58c2b1d0c266b3e30",
+    "id": "d805ed43-9e79-4d02-bb6b-2c5273396353",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.120Z",
+    "status": "failed",
+    "title": "Game sprite for a dark fantasy isometric action RPG: a broken ancient stone pillar ruin, an object not a character. Full body, single character, three-quarter top-down view facing right-down, painterl",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "pillar"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "Game sprite for a dark fantasy isometric action RPG: a broken ancient stone pillar ruin, an object not a character. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+      "resolution": "1K",
+      "aspectRatio": "1:1",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  },
+  {
+    "recoveryId": "d568ce7b-9124-4217-bc1b-5e41bd2e4407",
+    "inputRevision": "9431f4ef072baafbac192109f9f5753f241feaefbc7168a9a6515511d2d2173b",
+    "id": "5ee444fc-f97d-47e2-8eae-489e2164f3a8",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.119Z",
+    "status": "failed",
+    "title": "Game sprite for a dark fantasy isometric action RPG: a towering ash-crowned grave king boss, black iron armour, burning orange cracks, giant cleaver. Full body, single character, three-quarter top-dow",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "boss"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "Game sprite for a dark fantasy isometric action RPG: a towering ash-crowned grave king boss, black iron armour, burning orange cracks, giant cleaver. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+      "resolution": "1K",
+      "aspectRatio": "1:1",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  },
+  {
+    "recoveryId": "713641aa-0ff6-465b-9b47-a32caf23ea60",
+    "inputRevision": "2dedce8d4cd5c93ba6c92ea452b0deaa5c52be197827aa43e37acdbae19ad20f",
+    "id": "d28db964-e9c5-4500-8bce-066f3f93f1cb",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.118Z",
+    "status": "failed",
+    "title": "Game sprite for a dark fantasy isometric action RPG: a huge hunchbacked undead brute with a stone maul. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "brute"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "Game sprite for a dark fantasy isometric action RPG: a huge hunchbacked undead brute with a stone maul. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+      "resolution": "1K",
+      "aspectRatio": "1:1",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  },
+  {
+    "recoveryId": "1889d74c-1255-4cab-876d-e1a2f3a241a6",
+    "inputRevision": "702eebfcd1a9671e89e56b179fa16d550ddcd669a0837fb8a96ade2a634ab92e",
+    "id": "e5c66ef5-29ac-456e-91ec-6383a54a50c9",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.117Z",
+    "status": "failed",
+    "title": "Game sprite for a dark fantasy isometric action RPG: a skeletal archer with a drawn bone bow and tattered green hood. Full body, single character, three-quarter top-down view facing right-down, painte",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "archer"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "Game sprite for a dark fantasy isometric action RPG: a skeletal archer with a drawn bone bow and tattered green hood. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+      "resolution": "1K",
+      "aspectRatio": "1:1",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  },
+  {
+    "recoveryId": "b2243491-eacd-4f45-9f8a-e883e99f5916",
+    "inputRevision": "f717ed6eed3f57e733759b4515d6e9b0da53d727eec103cce9261c6e8f0a601b",
+    "id": "44226deb-21bd-406f-a509-d92fdd769429",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.115Z",
+    "status": "failed",
+    "title": "Game sprite for a dark fantasy isometric action RPG: a ragged skeleton warrior with a rusty blade and broken shield. Full body, single character, three-quarter top-down view facing right-down, painter",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "skeleton"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "Game sprite for a dark fantasy isometric action RPG: a ragged skeleton warrior with a rusty blade and broken shield. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+      "resolution": "1K",
+      "aspectRatio": "1:1",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  },
+  {
+    "recoveryId": "0b280de2-bd91-4712-8522-d80ab0096846",
+    "inputRevision": "9bb10376e3f8b3d7c5ce632cdba62231f41500934a2096ba34243b10dd93b323",
+    "id": "3441ccb2-d2e1-4627-91c7-3ed73de5d030",
+    "toolId": "generate-image",
+    "createdAt": "2026-11-27T23:39:15.113Z",
+    "status": "failed",
+    "title": "Game sprite for a dark fantasy isometric action RPG: a hooded exile warrior with a sword and an ember-glowing hand, leather armour, orange sash. Full body, single character, three-quarter top-down vie",
+    "context": {
+      "projectId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+      "boardId": "cab6e85a-2737-411d-aa48-0ab2a5af943b",
+      "nodeId": "hero"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "input": {
+      "prompt": "Game sprite for a dark fantasy isometric action RPG: a hooded exile warrior with a sword and an ember-glowing hand, leather armour, orange sash. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+      "resolution": "1K",
+      "aspectRatio": "1:1",
+      "imageModel": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "images": []
+    },
+    "error": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 5:14 AM."
+  }
+]

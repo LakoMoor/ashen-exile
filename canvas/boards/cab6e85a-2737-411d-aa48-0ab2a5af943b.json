@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "nodes": [
+    {
+      "id": "hero",
+      "type": "image",
+      "data": {
+        "prompt": "Game sprite for a dark fantasy isometric action RPG: a hooded exile warrior with a sword and an ember-glowing hand, leather armour, orange sash. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "1:1",
+        "images": []
+      },
+      "title": "hero (production asset)"
+    },
+    {
+      "id": "skeleton",
+      "type": "image",
+      "data": {
+        "prompt": "Game sprite for a dark fantasy isometric action RPG: a ragged skeleton warrior with a rusty blade and broken shield. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "1:1",
+        "images": []
+      },
+      "title": "skeleton (production asset)"
+    },
+    {
+      "id": "archer",
+      "type": "image",
+      "data": {
+        "prompt": "Game sprite for a dark fantasy isometric action RPG: a skeletal archer with a drawn bone bow and tattered green hood. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "1:1",
+        "images": []
+      },
+      "title": "archer (production asset)"
+    },
+    {
+      "id": "brute",
+      "type": "image",
+      "data": {
+        "prompt": "Game sprite for a dark fantasy isometric action RPG: a huge hunchbacked undead brute with a stone maul. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "1:1",
+        "images": []
+      },
+      "title": "brute (production asset)"
+    },
+    {
+      "id": "boss",
+      "type": "image",
+      "data": {
+        "prompt": "Game sprite for a dark fantasy isometric action RPG: a towering ash-crowned grave king boss, black iron armour, burning orange cracks, giant cleaver. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "1:1",
+        "images": []
+      },
+      "title": "boss (production asset)"
+    },
+    {
+      "id": "pillar",
+      "type": "image",
+      "data": {
+        "prompt": "Game sprite for a dark fantasy isometric action RPG: a broken ancient stone pillar ruin, an object not a character. Full body, single character, three-quarter top-down view facing right-down, painterly with crisp silhouette, no ground, no cast shadow, no text. Background is perfectly flat solid pure magenta #FF00FF; no magenta or purple on the character. Centered, feet near the bottom edge.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "1:1",
+        "images": []
+      },
+      "title": "pillar (production asset)"
+    },
+    {
+      "id": "ground",
+      "type": "image",
+      "data": {
+        "prompt": "Seamless tileable top-down texture of dark cracked flagstones dusted with ash, muted grey-brown, even flat lighting, low contrast, no objects, no text, fills the whole image.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "1:1",
+        "images": []
+      },
+      "title": "ground (production asset)"
+    },
+    {
+      "id": "icons",
+      "type": "image",
+      "data": {
+        "prompt": "A sprite sheet of 8 square dark fantasy skill icons in an exact grid of 4 columns by 2 rows filling the whole image edge to edge, no gaps, no text. Row 1: sword slash, fireball, frost nova ring, leaping ground slam. Row 2: dodge roll boot, red life flask, blue mana flask, gold coin pouch.",
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "resolution": "1K",
+        "aspectRatio": "16:9",
+        "images": []
+      },
+      "title": "icons (production asset)"
+    }
+  ],
+  "edges": [],
+  "id": "cab6e85a-2737-411d-aa48-0ab2a5af943b"
+}

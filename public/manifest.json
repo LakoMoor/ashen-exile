@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "multiplayer": {
+    "enabled": true,
+    "mode": "realtime",
+    "gameId": "88bf32f6-c1c1-41e5-b712-d01d3c710613",
+    "deploymentId": "local-owner-50ms-4p-dropin-v1",
+    "protocolVersion": 1,
+    "serverUrl": "http://127.0.0.1:43139",
+    "authPolicy": "anonymous",
+    "roomPolicy": "drop-in",
+    "maxClients": 4,
+    "reconnectSeconds": 15,
+    "adapterId": "owner",
+    "tickMs": 50
+  },
+  "account": {
+    "issuer": "http://127.0.0.1:43139"
+  },
+  "cloud": {
+    "serverUrl": "http://127.0.0.1:43139/",
+    "gameId": "88bf32f6-c1c1-41e5-b712-d01d3c710613"
+  }
+}

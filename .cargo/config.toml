@@ -1,0 +1,3 @@
+# The audio functions are imports provided by mq_js_bundle.js.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=--allow-undefined"]
