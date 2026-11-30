@@ -288,7 +288,7 @@ fn camp_static() -> Vec<(Vec2, Builder)> {
     let mut pieces: Vec<(Vec2, Builder)> = vec![];
     let centre = vec2(18.0, 18.0);
     // A-frame tents with a dark opening facing the fire.
-    for (i, (x, z)) in [(9.0f32, 14.0f32), (11.0, 26.5), (26.0, 9.0), (27.0, 28.0)].into_iter().enumerate() {
+    for (i, (x, z)) in [(9.0f32, 14.0f32), (11.0, 26.5), (26.0, 9.0), (17.5, 30.5)].into_iter().enumerate() {
         let p = vec3(x, 0.0, z);
         let b = piece(&mut pieces, vec2(x, z));
         let (cloth, dark) = if i % 2 == 0 { (rgb(150, 120, 86), rgb(110, 86, 60)) } else { (rgb(122, 54, 40), rgb(90, 38, 30)) };
@@ -1434,7 +1434,9 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
         let a = hash(i as u32 * 7 + 1) * std::f32::consts::TAU + time * 1.4 + k * 3.0;
         let r = 0.45 * (1.0 - k * 0.6);
         let m = floor + vec3(a.cos() * r, 0.1 + k * 2.2, a.sin() * r);
-        f.glow.sprite(m, 0.12, right, up, alpha(rgb(170, 225, 255), (1.0 - k) * 0.9));
+        let fade = (k * 6.0).min(1.0) * (1.0 - k);
+        f.glow.sprite(m, 0.26, right, up, alpha(rgb(170, 225, 255), fade * 1.6));
+        f.glow.sprite(m - vec3(0.0, 0.12, 0.0), 0.16, right, up, alpha(rgb(120, 200, 255), fade));
     }
     f.glow.sprite(floor + vec3(0.0, 0.5, 0.0), 1.6, right, up, alpha(blue, 0.18 + 0.1 * pulse));
     lights.add(w + vec3(0.0, 1.0, 0.0), 5.0, blue, 0.9);
