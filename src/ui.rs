@@ -830,7 +830,7 @@ pub fn character(ui: &Ui, g: &Game) {
 }
 
 pub fn help(ui: &Ui) -> bool {
-    let r = frame(ui, 600.0, 486.0, "ASHEN EXILE");
+    let r = frame(ui, if crate::touch::enabled() { 600.0 } else { 680.0 }, 486.0, "ASHEN EXILE");
     let touch_lines = [
         "Left thumb      move: the stick appears where you touch",
         "Big button      attack the nearest enemy (hold)",
@@ -850,23 +850,25 @@ pub fn help(ui: &Ui) -> bool {
         }
         return ui.button(Rect::new(ui.w / 2.0 - 100.0, r.y + r.h - 68.0, 200.0, 44.0), "Enter");
     }
-    let lines = [
-        "WASD / LMB    move / attack (hold to repeat)",
-        "Right click   Fireball",
-        "Q             Frost Nova (chills)",
-        "E             Leap Slam to the cursor",
-        "Space / MMB   Dodge roll - no damage while rolling",
-        "1 / 2         Life / mana flask (kills refill)",
-        "I G P C O     Bag, gems, passives, hero, party",
-        "Tab / U / T    Map overlay, world map, town portal",
-        "H / M / Esc    Help, mute, pause menu",
-        "",
-        "Red shapes on the ground are about to hurt: get out.",
-        "Camp: click the stash, trader or waypoint to use them.",
+    let keys = [
+        ("WASD / LMB", "Move, attack (hold to repeat)"),
+        ("RMB", "Fireball"),
+        ("Q", "Frost Nova (chills)"),
+        ("E", "Leap Slam to the cursor"),
+        ("Space / MMB", "Dodge roll: no damage while rolling"),
+        ("1 / 2", "Life and mana flasks (kills refill)"),
+        ("I G P C O", "Bag, gems, passives, hero, party"),
+        ("Tab / U / T", "Map overlay, world map, town portal"),
+        ("H / M / Esc", "Help, mute, pause menu"),
     ];
-    for (i, l) in lines.iter().enumerate() {
-        columns(ui, l, r.x + 44.0, r.x + 210.0, r.y + 82.0 + i as f32 * 26.0, 21.0);
+    for (i, (k, d)) in keys.iter().enumerate() {
+        let y = r.y + 84.0 + i as f32 * 27.0;
+        keycaps(ui, k, r.x + 40.0, y);
+        ui.text(d, r.x + 250.0, y, 19.0, WHITE);
     }
+    let y = r.y + 84.0 + keys.len() as f32 * 27.0 + 18.0;
+    ui.text("Red shapes on the ground are about to hurt: get out.", r.x + 40.0, y, 18.0, DIM);
+    ui.text("Camp: click the stash, trader or waypoint to use them.", r.x + 40.0, y + 25.0, 18.0, DIM);
     ui.button(Rect::new(ui.w / 2.0 - 100.0, r.y + r.h - 68.0, 200.0, 44.0), "Enter")
 }
 
@@ -1258,6 +1260,25 @@ pub fn party(ui: &Ui, g: &Game) {
 }
 
 /// Options window. Returns true when something changed.
+/// Keys drawn on small caps, with "/" and "·" left as plain separators.
+fn keycaps(ui: &Ui, keys: &str, x0: f32, y: f32) -> f32 {
+    let mut x = x0;
+    for part in keys.split(' ').filter(|p| !p.is_empty()) {
+        if part == "/" || part == "·" {
+            ui.text(part, x, y, 15.0, DIM);
+            x += ui.width(part, 15.0) + 6.0;
+            continue;
+        }
+        let w = ui.width(part, 14.0) + 12.0;
+        let cap = Rect::new(x, y - 15.0, w, 20.0);
+        ui.grad(cap, Color::new(0.2, 0.18, 0.16, 1.0), Color::new(0.08, 0.07, 0.06, 1.0));
+        ui.border(cap, Color::new(0.5, 0.42, 0.3, 1.0));
+        ui.text(part, x + 6.0, y, 14.0, WHITE);
+        x += w + 6.0;
+    }
+    x - x0
+}
+
 /// Section title centred between two gold rules across a window.
 fn section(ui: &Ui, r: Rect, title: &str, y: f32) {
     let tw = ui.width(title, 18.0);
@@ -1320,21 +1341,7 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
     for (i, (k, v)) in keys.iter().enumerate() {
         let y = r.y + 326.0 + i as f32 * 24.0;
         ui.text(k, r.x + 30.0, y, 16.0, DIM);
-        // Each key on its own small cap; separators stay as plain text.
-        let mut x = r.x + 300.0;
-        for part in v.split(' ') {
-            if part == "/" || part == "·" {
-                ui.text(part, x, y, 15.0, DIM);
-                x += ui.width(part, 15.0) + 6.0;
-                continue;
-            }
-            let w = ui.width(part, 14.0) + 12.0;
-            let cap = Rect::new(x, y - 15.0, w, 20.0);
-            ui.grad(cap, Color::new(0.2, 0.18, 0.16, 1.0), Color::new(0.08, 0.07, 0.06, 1.0));
-            ui.border(cap, Color::new(0.5, 0.42, 0.3, 1.0));
-            ui.text(part, x + 6.0, y, 14.0, WHITE);
-            x += w + 6.0;
-        }
+        keycaps(ui, v, r.x + 300.0, y);
     }
     *s != before
 }
