@@ -153,9 +153,9 @@ pub fn loot_labels(ui: &Ui, v: &View, g: &Game) -> Option<usize> {
     let mut placed: Vec<Rect> = vec![];
     let mut hovered = None;
     for (i, d) in g.drops.iter().enumerate() {
-        let (name, c) = match &d.loot {
-            Loot::Item(it) => (it.name.clone(), rarity_color(it.rarity)),
-            Loot::Gem(s) => (format!("Gem: {}", s.name()), Color::new(0.3, 0.86, 0.75, 1.0)),
+        let (name, c, tier) = match &d.loot {
+            Loot::Item(it) => (it.name.clone(), rarity_color(it.rarity), it.rarity as u32),
+            Loot::Gem(s) => (format!("Gem: {}", s.name()), Color::new(0.3, 0.86, 0.75, 1.0), 2),
         };
         let p = v.screen(d.pos, 0.5) / ui.s;
         let w = ui.width(&name, 17.0) + 12.0;
@@ -169,10 +169,17 @@ pub fn loot_labels(ui: &Ui, v: &View, g: &Game) -> Option<usize> {
         if over {
             hovered = Some(i);
         }
-        ui.rect(r, Color::new(0.0, 0.0, 0.0, if over { 0.95 } else { 0.7 }));
-        if over {
-            ui.border(r, c);
+        // Plates get richer with rarity: a tinted wash and a rim for magic and above,
+        // a doubled rim for rares and uniques.
+        let a = if over { 0.96 } else { 0.78 };
+        ui.grad(r, Color::new(c.r * 0.16, c.g * 0.16, c.b * 0.16, a), Color::new(0.0, 0.0, 0.0, a));
+        if tier >= 1 || over {
+            ui.border(r, Color::new(c.r, c.g, c.b, if over { 1.0 } else { 0.55 }));
         }
+        if tier >= 2 {
+            ui.border(Rect::new(r.x - 2.0, r.y - 2.0, r.w + 4.0, r.h + 4.0), Color::new(c.r * 0.6, c.g * 0.6, c.b * 0.6, 0.6));
+        }
+        ui.text(&name, r.x + 7.0, r.y + 16.0, 17.0, Color::new(0.0, 0.0, 0.0, 0.8));
         ui.text(&name, r.x + 6.0, r.y + 15.0, 17.0, c);
     }
     hovered
