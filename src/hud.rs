@@ -474,6 +474,7 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
         tl.rect(20.0, y + 24.0, 158.0 * m.life, 9.0, rgb(190, 30, 24));
     }
 
+    boss_splash(g);
     // Boss bar.
     let tc = pen(Anchor::TopCenter);
     if let Some(b) = g.enemies.iter().find(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle)) {
@@ -691,6 +692,56 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
 }
 
 /// Corner minimap: the same automap, smaller, in a bronze-rimmed window at the top right.
+thread_local! {
+    /// When the boss last woke, so her name can be announced once.
+    static BOSS_WOKE: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The boss's name sweeps across the middle of the screen as she wakes.
+fn boss_splash(g: &Game) {
+    let awake = g.enemies.iter().any(|e| e.kind == Kind::Boss && e.hp > 0.0 && !matches!(e.ai, Ai::Idle));
+    let now = get_time();
+    let woke = BOSS_WOKE.with(|c| {
+        match (awake, c.get()) {
+            (true, None) => c.set(Some(now)),
+            (false, Some(_)) => c.set(None),
+            _ => {}
+        }
+        c.get()
+    });
+    let Some(t0) = woke else { return };
+    let t = (now - t0) as f32;
+    if t > 4.0 {
+        return;
+    }
+    let a = (t / 0.6).min(1.0) * ((4.0 - t) / 1.0).min(1.0);
+    let (w, h) = (screen_width(), screen_height());
+    let k = h / 720.0;
+    let cy = h * 0.34;
+    // A dark band, the name in large red capitals, the title beneath.
+    let band = 70.0 * k;
+    let v = |x: f32, y: f32, al: f32| Vertex::new(x, y, 0.0, 0.0, 0.0, Color::new(0.0, 0.0, 0.0, al));
+    draw_mesh(&Mesh {
+        vertices: vec![v(0.0, cy - band, 0.0), v(w, cy - band, 0.0), v(w, cy, 0.7 * a), v(0.0, cy, 0.7 * a), v(w, cy + band, 0.0), v(0.0, cy + band, 0.0)],
+        indices: vec![0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5],
+        texture: None,
+    });
+    let spread = 1.0 + (1.0 - (t / 0.8).min(1.0)) * 0.15;
+    let size = 54.0 * k * spread;
+    let (name, sub) = BOSS_NAME.split_once(", ").unwrap_or((BOSS_NAME, ""));
+    let nw = label_width(name, size);
+    label(name, w / 2.0 - nw / 2.0 + 2.0 * k, cy + 6.0 * k + 2.0 * k, size, Color::new(0.0, 0.0, 0.0, a));
+    label(name, w / 2.0 - nw / 2.0, cy + 6.0 * k, size, Color::new(0.85, 0.18, 0.12, a));
+    let sub = &sub[..1].to_uppercase().chars().chain(sub.chars().skip(1)).collect::<String>();
+    let ss = 22.0 * k;
+    let sw = label_width(sub, ss);
+    label(sub, w / 2.0 - sw / 2.0, cy + 40.0 * k, ss, Color::new(0.9, 0.78, 0.55, a));
+    let rule = 220.0 * k * (t / 0.8).min(1.0);
+    for side in [-1.0f32, 1.0] {
+        draw_line(w / 2.0 + side * 30.0 * k, cy + 18.0 * k, w / 2.0 + side * (30.0 * k + rule), cy + 18.0 * k, 1.5 * k, Color::new(0.75, 0.55, 0.3, a));
+    }
+}
+
 pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
     let (w, h) = (screen_width(), screen_height());
     let size = (h * 0.24).min(w * 0.2);
