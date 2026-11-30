@@ -116,6 +116,12 @@ impl Shot {
                     g.fx.push(Fx { kind, pos: at + d, radius: r, dir: vec2(1.0, 1.0).normalize(), t: 0.0, life: if kind == FxKind::Swing { 4.2 } else { 3.4 } });
                 }
             }
+            "area" => {
+                let a = std::env::var("ASHEN_AREA").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+                g.enter_area(a);
+                g.enemies.clear();
+                g.player.pos = g.level.at(30.0).0;
+            }
             "lowlife" => { g.enter_area(3); g.enemies.clear(); g.player.pos = g.level.at(26.0).0; }
             "death" => { g.enter_area(2); g.dead = true; }
             _ => {}

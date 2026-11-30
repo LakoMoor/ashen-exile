@@ -182,6 +182,96 @@ fn ground_height(level: &crate::level::Level, x: f32, z: f32) -> f32 {
     }
 }
 
+/// Ground, rock, moss and sea colours of an area, so each one has its own look.
+struct Biome {
+    sand: Color,
+    outside: Color,
+    stone: [Color; 4],
+    moss: [Color; 3],
+    sea: Color,
+    moss_chance: f32,
+}
+
+fn biome(area: u32) -> Biome {
+    let base = Biome {
+        sand: rgb(126, 117, 103),
+        outside: rgb(120, 116, 104),
+        stone: [rgb(172, 168, 156), rgb(146, 141, 130), rgb(190, 183, 168), rgb(122, 117, 108)],
+        moss: [rgb(104, 100, 52), rgb(122, 112, 60), rgb(88, 92, 48)],
+        sea: rgb(26, 80, 74),
+        moss_chance: 0.6,
+    };
+    if area == crate::sim::TOWN {
+        return base;
+    }
+    match (area - 1) % 8 {
+        // Ashen Hollow: grey ash over dark stone.
+        1 => Biome {
+            sand: rgb(112, 108, 102),
+            outside: rgb(100, 98, 94),
+            stone: [rgb(120, 118, 116), rgb(98, 96, 94), rgb(140, 136, 132), rgb(84, 82, 82)],
+            moss: [rgb(90, 88, 80), rgb(110, 104, 92), rgb(76, 74, 70)],
+            sea: rgb(30, 50, 56),
+            moss_chance: 0.4,
+        },
+        // Saltmarsh: wet olive mud, mossy rock, a green sea.
+        2 => Biome {
+            sand: rgb(104, 104, 82),
+            outside: rgb(96, 100, 80),
+            stone: [rgb(140, 146, 128), rgb(118, 124, 108), rgb(158, 160, 142), rgb(100, 106, 92)],
+            moss: [rgb(84, 110, 52), rgb(100, 124, 60), rgb(70, 96, 46)],
+            sea: rgb(30, 76, 58),
+            moss_chance: 0.9,
+        },
+        // The Coil: rust-red earth and stone.
+        3 => Biome {
+            sand: rgb(128, 98, 84),
+            outside: rgb(118, 92, 80),
+            stone: [rgb(160, 120, 104), rgb(136, 102, 90), rgb(176, 140, 120), rgb(112, 86, 76)],
+            moss: [rgb(110, 80, 52), rgb(124, 94, 60), rgb(94, 70, 48)],
+            sea: rgb(44, 54, 60),
+            moss_chance: 0.35,
+        },
+        // Bone Garden: bleached, chalky ground.
+        4 => Biome {
+            sand: rgb(150, 142, 124),
+            outside: rgb(140, 134, 118),
+            stone: [rgb(204, 198, 182), rgb(180, 174, 160), rgb(220, 212, 196), rgb(160, 154, 140)],
+            moss: [rgb(150, 140, 100), rgb(170, 160, 112), rgb(132, 126, 92)],
+            sea: rgb(36, 76, 80),
+            moss_chance: 0.3,
+        },
+        // Weeping Woods: dark loam, deep green moss everywhere.
+        5 => Biome {
+            sand: rgb(88, 80, 64),
+            outside: rgb(82, 78, 62),
+            stone: [rgb(120, 124, 110), rgb(98, 102, 90), rgb(136, 140, 124), rgb(84, 88, 78)],
+            moss: [rgb(60, 92, 42), rgb(74, 108, 50), rgb(50, 80, 38)],
+            sea: rgb(22, 60, 50),
+            moss_chance: 1.0,
+        },
+        // Drowned Steps: cold blue-grey stone and dark water.
+        6 => Biome {
+            sand: rgb(104, 110, 112),
+            outside: rgb(96, 102, 106),
+            stone: [rgb(140, 150, 158), rgb(116, 126, 134), rgb(160, 168, 174), rgb(98, 106, 114)],
+            moss: [rgb(80, 100, 90), rgb(94, 116, 104), rgb(68, 88, 80)],
+            sea: rgb(20, 52, 76),
+            moss_chance: 0.6,
+        },
+        // Vashra's Maw: bruised purple-red ground.
+        7 => Biome {
+            sand: rgb(104, 80, 82),
+            outside: rgb(96, 74, 78),
+            stone: [rgb(130, 108, 116), rgb(108, 88, 96), rgb(148, 126, 132), rgb(90, 72, 80)],
+            moss: [rgb(96, 60, 70), rgb(112, 72, 80), rgb(80, 50, 60)],
+            sea: rgb(40, 30, 50),
+            moss_chance: 0.45,
+        },
+        _ => base,
+    }
+}
+
 fn build_terrain(key: (u32, u32)) -> Terrain {
     use crate::level::{Level, Prop};
     let level = Level::new(key.0, key.1);
@@ -189,7 +279,8 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
     let mut floor = Builder::default();
     let (x0, z0) = ((bounds.x - 12.0).floor() as i32, (bounds.y - 12.0).floor() as i32);
     let (x1, z1) = ((bounds.x + bounds.w + 12.0).ceil() as i32, (bounds.y + bounds.h + 12.0).ceil() as i32);
-    let sand = rgb(126, 117, 103);
+    let bio = biome(key.0);
+    let sand = bio.sand;
     for x in x0..x1 {
         for z in z0..z1 {
             let d = level.dist(vec2(x as f32 + 0.5, z as f32 + 0.5));
@@ -207,7 +298,7 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
             let outside = d > 1.0;
             // Alpha carries how close the edge is; the shader turns it into dry scrub.
             let rim = (1.0 + d / 6.0).clamp(0.0, 1.0);
-            let color = if outside { rgb(120, 116, 104) } else { Color::new(sand.r, sand.g, sand.b, 1.0 - rim) };
+            let color = if outside { bio.outside } else { Color::new(sand.r, sand.g, sand.b, 1.0 - rim) };
             floor.quad(p, [Vec2::ZERO; 4], normal, color, if outside { ROCK } else { GROUND });
         }
     }
@@ -216,7 +307,7 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
         [vec3(lo.x, -3.2, lo.y), vec3(hi.x, -3.2, lo.y), vec3(hi.x, -3.2, hi.y), vec3(lo.x, -3.2, hi.y)],
         [Vec2::ZERO; 4],
         Vec3::Y,
-        rgb(26, 80, 74),
+        bio.sea,
         WATER,
     );
 
@@ -238,7 +329,7 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
     };
     let seed = key.1;
     let r = |k: u32| hash(seed.wrapping_add(k));
-    let stone = [rgb(172, 168, 156), rgb(146, 141, 130), rgb(190, 183, 168), rgb(122, 117, 108)];
+    let stone = bio.stone;
     // Strata lean the same way, like a real outcrop.
     let lean = |k: u32| {
         Quat::from_rotation_z(-0.45 + r(k) * 0.3) * Quat::from_rotation_x(0.3 + r(k + 1) * 0.35)
@@ -266,8 +357,8 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
                 b.tilt = lean(k + 4);
                 b.blob(p3(p, y), vec3(s * 1.25, tall, s * 0.7), 0.4, seed + k, stone[k as usize % 4], ROCK);
                 // Moss and dry grass cling to the tops of the outcrops.
-                if r(k + 11) < 0.6 {
-                    let moss = [rgb(104, 100, 52), rgb(122, 112, 60), rgb(88, 92, 48)][k as usize % 3];
+                if r(k + 11) < bio.moss_chance {
+                    let moss = bio.moss[k as usize % 3];
                     b.tilt = Quat::IDENTITY;
                     b.blob(p3(p, y + tall * 0.72), vec3(s * 0.95, tall * 0.22, s * 0.6), 0.5, seed + k + 3, moss, GROUND);
                 }
@@ -844,7 +935,7 @@ fn atmosphere(f: &mut Frame, g: &Game, time: f32, right: Vec3, up: Vec3, mist: &
         // Mist banks sit in fixed places along the edge and drift slowly.
         let p = edge + vec2((time * 0.13 + i as f32).sin(), (time * 0.1 + i as f32 * 2.0).cos()) * 1.2;
         if p.distance(c) < 20.0 {
-            f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(74, 80, 86), 0.3));
+            f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(74, 80, 86), 0.22));
         }
     }
     for i in 0..60u32 {
