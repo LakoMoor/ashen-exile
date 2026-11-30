@@ -706,6 +706,59 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
                 }
                 lights.add(p3(fx.pos, 1.0), 5.5, rgb(255, 130, 40), a * 2.0);
             }
+            FxKind::Death => {
+                let kind = fx.dir.x as u32;
+                let seed = (fx.pos.x * 31.0 + fx.pos.y * 17.0) as i32 as u32;
+                let fade = ((fx.life - fx.t) / 2.0).clamp(0.0, 1.0);
+                let (bone, flesh) = match kind {
+                    2 => (rgb(200, 190, 164), rgb(96, 104, 76)),
+                    3 => (rgb(196, 182, 170), rgb(92, 62, 62)),
+                    _ => (rgb(200, 190, 164), rgb(170, 160, 136)),
+                };
+                let scale = fx.radius / 0.4;
+                // Pieces burst up and settle into a heap.
+                let n = if kind >= 2 { 14 } else { 10 };
+                for i in 0..n {
+                    let h = |k: u32| hash(seed + i * 13 + k);
+                    let dir = Vec2::from_angle(h(1) * 6.283);
+                    let dist = (0.25 + h(2) * 0.7) * scale;
+                    let fly = (fx.t / 0.55).min(1.0);
+                    let height = (fly * std::f32::consts::PI).sin() * (0.5 + h(3) * 0.8) * (1.0 - fly * 0.3) + 0.06;
+                    let p = fx.pos + dir * dist * (1.0 - (1.0 - fly).powi(2));
+                    let rest = p3(p, height * (1.0 - fly) + 0.06);
+                    let tilt = vec3(h(4) - 0.5, 0.0, h(5) - 0.5).normalize_or_zero() * (0.1 + h(6) * 0.1) * scale.sqrt();
+                    let col = if i % 3 == 0 { flesh } else { bone };
+                    let col = Color::new(col.r, col.g, col.b, 1.0);
+                    if fade > 0.05 {
+                        let sink = Vec3::Y * (1.0 - fade) * -0.15;
+                        if i % 4 == 0 {
+                            f.solid.blob(rest + sink, Vec3::splat(0.09 * scale), 0.3, seed + i, col, PLAIN);
+                        } else {
+                            f.solid.limb(rest + sink - tilt, rest + sink + tilt, 0.045 * scale.sqrt(), 0.04 * scale.sqrt(), 4, col, PLAIN);
+                        }
+                    }
+                }
+                // The skull (or head) rolls a little way and stays.
+                if fade > 0.05 {
+                    let roll = (fx.t / 0.7).min(1.0);
+                    let d = Vec2::from_angle(hash(seed + 99) * 6.283) * 0.45 * roll;
+                    let c = p3(fx.pos + d, 0.12 + (roll * std::f32::consts::PI).sin() * 0.4 - (1.0 - fade) * 0.15);
+                    let r = if kind == 2 { 0.16 } else { 0.13 } * scale.sqrt();
+                    f.solid.blob(c, Vec3::splat(r), 0.08, seed + 5, if kind == 2 { flesh } else { bone }, PLAIN);
+                }
+                // Dust or bone powder in the first moment.
+                if fx.t < 0.8 {
+                    let a = 1.0 - fx.t / 0.8;
+                    for i in 0..6u32 {
+                        let d = Vec2::from_angle(i as f32 * 1.05 + hash(seed + i)) * 0.5 * scale * (fx.t * 2.0).min(1.0);
+                        f.smoke.sprite(p3(fx.pos + d, 0.3 + fx.t * 0.6), (0.4 + fx.t) * scale, right, up, alpha(rgb(140, 128, 110), 0.4 * a));
+                    }
+                }
+                // The eye-light goes out.
+                if fx.t < 0.35 && kind != 2 {
+                    f.glow.sprite(p3(fx.pos, 1.4 * scale * (1.0 - fx.t * 2.0)), 0.2, right, up, alpha(rgb(255, 90, 40), 1.0 - fx.t / 0.35));
+                }
+            }
             FxKind::Heal => {
                 let red = rgb(255, 90, 90);
                 for i in 0..10 {

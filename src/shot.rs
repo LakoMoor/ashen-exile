@@ -85,6 +85,9 @@ impl Shot {
                 for e in &mut g.enemies {
                     e.hp *= 0.6;
                 }
+                for (k, code) in [0.0f32, 2.0, 1.0].into_iter().enumerate() {
+                    g.fx.push(Fx { kind: FxKind::Death, pos: at + vec2(-3.0 + k as f32 * 1.6, 2.0 + k as f32), radius: if code == 2.0 { 0.75 } else { 0.4 }, dir: vec2(code, 0.0), t: -0.0, life: 9.0 });
+                }
             }
             "exit" => {
                 g.enter_area(3);

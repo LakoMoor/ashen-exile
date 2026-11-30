@@ -191,6 +191,9 @@ pub enum FxKind {
     Burst,
     Heal,
     EnemySlam,
+    /// A body falling apart and its remains; `dir.x` holds the enemy kind
+    /// (0 skeleton, 1 archer, 2 brute, 3 boss).
+    Death,
 }
 
 pub struct Fx {
@@ -1255,7 +1258,11 @@ impl Game {
     pub(crate) fn reward(&mut self, e: &Enemy) {
         {
             self.kills += 1;
-            self.fx.push(Fx { kind: FxKind::Burst, pos: e.pos, radius: e.radius * 2.0, dir: Vec2::X, t: 0.0, life: 0.4 });
+            let code = match e.kind { Kind::Skeleton => 0.0, Kind::Archer => 1.0, Kind::Brute => 2.0, Kind::Boss => 3.0 };
+            self.fx.push(Fx { kind: FxKind::Death, pos: e.pos, radius: e.radius, dir: vec2(code, e.facing), t: 0.0, life: 7.0 });
+            if e.kind == Kind::Boss || e.rare == Some(Modifier::Burning) {
+                self.fx.push(Fx { kind: FxKind::Burst, pos: e.pos, radius: e.radius * 2.0, dir: Vec2::X, t: 0.0, life: 0.4 });
+            }
             let boss = e.kind == Kind::Boss;
             let rare = e.rare.is_some();
             let xp = match e.kind {
