@@ -727,7 +727,7 @@ fn area_splash(g: &Game) {
     let sub = if g.area == TOWN { "Sanctuary".to_string() } else { format!("Area level {}", g.area) };
     let ss = 17.0 * k;
     let sw = label_width(&sub, ss);
-    label(&sub, w / 2.0 - sw / 2.0, cy + 26.0 * k, ss, Color::new(0.75, 0.72, 0.66, a * 0.9));
+    label(&sub, w / 2.0 - sw / 2.0, cy + 30.0 * k, ss, Color::new(0.75, 0.72, 0.66, a * 0.9));
     let rule = (nw / 2.0 + 30.0 * k) * (t / 0.9).min(1.0);
     draw_line(w / 2.0 - rule, cy + 11.0 * k, w / 2.0 + rule, cy + 11.0 * k, 1.2 * k, Color::new(0.75, 0.55, 0.3, a * 0.8));
 }

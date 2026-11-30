@@ -708,6 +708,23 @@ fn characters(f: &mut Frame, g: &Game, time: f32, walking: bool) {
         if e.rare.is_some() {
             f.marks.ring(p3(e.pos, 0.04), e.radius + 0.12, e.radius + 0.22, rgb(240, 220, 90));
         }
+        // A spray of sparks and bone chips from the hit.
+        if e.flash > 0.0 {
+            let k = 1.0 - (e.flash / 0.1).clamp(0.0, 1.0);
+            let right = vec3(1.0, 0.0, -1.0).normalize();
+            let up = view_dir().cross(right);
+            let from = (e.pos - p.pos).normalize_or_zero();
+            let seed = e.id * 37;
+            let centre = p3(e.pos, 1.0 * scale);
+            for i in 0..8u32 {
+                let ang = from.to_angle() + (hash(seed + i) - 0.5) * 2.0;
+                let d = Vec2::from_angle(ang) * (0.3 + k * (0.6 + hash(seed + i + 9) * 0.6));
+                let lift = (hash(seed + i + 20) - 0.3) * 0.8 * k - k * k * 0.4;
+                let c = if i % 3 == 0 { rgb(255, 240, 200) } else { rgb(255, 170, 70) };
+                f.glow.sprite(centre + vec3(d.x, lift, d.y), 0.09 * (1.0 - k * 0.6), right, up, alpha(c, 1.0 - k * 0.7));
+            }
+            f.glow.sprite(centre, 0.55 * (1.0 - k), right, up, alpha(rgb(255, 220, 160), 0.5 * (1.0 - k)));
+        }
     }
 }
 
