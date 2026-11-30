@@ -18,6 +18,7 @@ pub struct Level {
     pub points: Vec<Vec2>,
     pub widths: Vec<f32>,
     pub town: bool,
+    pub area: u32,
 }
 
 impl Level {
@@ -29,6 +30,7 @@ impl Level {
                 points: vec![c, c + vec2(16.0, -1.6), c + vec2(26.0, -2.6), c + vec2(31.0, -3.0)],
                 widths: vec![TOWN_RADIUS, 3.6, 3.0, 2.4],
                 town: true,
+                area,
             };
         }
         let r = |k: u32| hash(seed.wrapping_mul(31).wrapping_add(k * 7919 + area));
@@ -56,7 +58,7 @@ impl Level {
         let arena = *points.last().unwrap() + d * 9.0;
         points.extend([arena, arena + d * 11.5, arena + d * 17.0]);
         widths.extend([10.5, 2.6, 2.4]);
-        Level { points, widths, town: false }
+        Level { points, widths, town: false, area }
     }
 
     /// Where a player arrives in the area: just inside the way in.
@@ -253,15 +255,31 @@ impl Level {
             let side = if r(1) < 0.5 { -1.0 } else { 1.0 };
             let p = c + d.perp() * side * (w - 0.9 - r(2) * 1.2);
             if self.dist(p) < -0.6 && s > 8.0 && p.distance(self.arena()) > 7.5 && s < total - 20.0 {
-                let kind = match (r(3) * 10.0) as u32 {
-                    0..=2 => Prop::Tree,
-                    3..=5 => Prop::Pillar,
-                    6..=7 => Prop::Grave,
-                    _ => Prop::Brazier,
+                // Each area of an act leans toward its own scenery, out of ten.
+                let [tree, pillar, grave] = match (self.area.max(1) - 1) % 8 {
+                    1 => [2, 6, 8],  // Ashen Hollow: ruined colonnades
+                    2 => [5, 6, 8],  // Saltmarsh: dead trees
+                    4 => [1, 4, 9],  // Bone Garden: graves
+                    5 => [8, 8, 9],  // Weeping Woods: trees
+                    6 => [1, 7, 8],  // Drowned Steps: columns
+                    7 => [4, 6, 8],  // Vashra's Maw
+                    _ => [3, 6, 8],
+                };
+                let roll = (r(3) * 10.0) as u32;
+                let kind = if roll < tree {
+                    Prop::Tree
+                } else if roll < pillar {
+                    Prop::Pillar
+                } else if roll < grave {
+                    Prop::Grave
+                } else {
+                    Prop::Brazier
                 };
                 out.push((p, kind, 0.8 + r(4) * 0.5));
             }
-            s += 2.6 + r(5) * 3.5;
+            // The woods are dense; elsewhere the scenery is sparse.
+            let gap = if (self.area.max(1) - 1) % 8 == 5 { 1.5 + r(5) * 1.8 } else { 2.6 + r(5) * 3.5 };
+            s += gap;
         }
         // Braziers flank the entrance to the boss's arena.
         let (c, w, d) = self.at(total - 17.0 - 10.5);
