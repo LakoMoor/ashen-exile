@@ -722,7 +722,12 @@ pub fn passives(ui: &Ui, g: &mut Game) {
         draw_circle(q.x - (rad * 0.25) * sc, q.y - (rad * 0.25) * sc, (rad * 0.32) * sc, Color::new(hi.r, hi.g, hi.b, 0.55));
         let size = if notable(i) || i == 0 { 17.0 } else { 15.0 };
         let col = if on { GOLD_TEXT } else if open { Color::new(0.75, 0.9, 0.7, 1.0) } else { DIM };
-        ui.shadowed(TREE[i].name, p.x, p.y + rad + 22.0, size, col);
+        // Names sit on a dark tab so links never run through them, kept inside the window.
+        let nw = ui.width(TREE[i].name, size);
+        let nx = p.x.clamp(r.x + nw / 2.0 + 14.0, r.x + r.w - nw / 2.0 - 14.0);
+        let ny = if TREE[i].pos.1 < -1.5 { p.y - rad - 12.0 } else { p.y + rad + 22.0 };
+        ui.rect(Rect::new(nx - nw / 2.0 - 4.0, ny - size * 0.85, nw + 8.0, size * 1.1), Color::new(0.05, 0.04, 0.03, 0.75));
+        ui.shadowed(TREE[i].name, nx, ny, size, col);
         if hover {
             tip = Some(i);
             if ui.left {
