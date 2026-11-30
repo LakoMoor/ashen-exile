@@ -1194,6 +1194,9 @@ fn grade(g: &Game) {
 
 /// Flat text and bars drawn over the 3D scene.
 fn overlay(v: &View, g: &Game) {
+    if g.dead {
+        return;
+    }
     // Names over the ways in and out, as area transitions are labelled in the genre.
     let total = g.level.length();
     let mut ways = vec![(g.level.at(total - 2.6).0, if g.area == crate::sim::TOWN { 1 } else { g.area + 1 })];

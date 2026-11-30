@@ -755,10 +755,28 @@ fn columns(ui: &Ui, l: &str, x0: f32, x1: f32, y: f32, size: f32) {
 
 /// Returns (retry area, new character).
 pub fn death(ui: &Ui, g: &Game) -> (bool, bool) {
-    let r = frame(ui, 460.0, 250.0, "YOU HAVE DIED");
-    ui.centered(&format!("Level {}   Area {}   {} kills", g.player.level, g.area, g.kills), ui.w / 2.0, r.y + 74.0, 20.0, DIM);
-    let a = ui.button(Rect::new(r.x + 90.0, r.y + 100.0, 280.0, 46.0), "Retry area (R)");
-    let b = ui.button(Rect::new(r.x + 90.0, r.y + 160.0, 280.0, 46.0), "New character");
+    // A blood-dark wash over the world and a broad band across the middle.
+    ui.rect(Rect::new(0.0, 0.0, ui.w, ui.h), Color::new(0.12, 0.0, 0.0, 0.45));
+    let cy = ui.h * 0.42;
+    let band = Rect::new(0.0, cy - 110.0, ui.w, 220.0);
+    ui.grad(Rect::new(0.0, band.y, ui.w, band.h / 2.0), Color::new(0.0, 0.0, 0.0, 0.0), Color::new(0.03, 0.0, 0.0, 0.85));
+    ui.grad(Rect::new(0.0, cy, ui.w, band.h / 2.0), Color::new(0.03, 0.0, 0.0, 0.85), Color::new(0.0, 0.0, 0.0, 0.0));
+    let red = Color::new(0.78, 0.1, 0.08, 1.0);
+    let title = "You Have Died";
+    ui.centered(title, ui.w / 2.0 + 2.0, cy - 8.0 + 2.0, 64.0, BLACK);
+    ui.centered(title, ui.w / 2.0, cy - 8.0, 64.0, red);
+    // Ornamental rules either side of the subtitle.
+    let half = 260.0f32.min(ui.w * 0.4);
+    for side in [-1.0f32, 1.0] {
+        let x0 = ui.w / 2.0 + side * 70.0;
+        let x1 = ui.w / 2.0 + side * half;
+        ui.rect(Rect::new(x0.min(x1), cy + 26.0, (x1 - x0).abs(), 1.5), Color::new(0.6, 0.18, 0.12, 0.9));
+    }
+    ui.centered(&format!("{}", crate::hud::area_name(g.area)), ui.w / 2.0, cy + 34.0, 22.0, GOLD_TEXT);
+    ui.centered(&format!("Level {}   ·   {} kills", g.player.level, g.kills), ui.w / 2.0, cy + 64.0, 18.0, DIM);
+    let bw = 280.0;
+    let a = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, cy + 110.0, bw, 46.0), "Resurrect (R)");
+    let b = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, cy + 166.0, bw, 40.0), "New character");
     (a, b)
 }
 
