@@ -475,6 +475,7 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
     }
 
     boss_splash(g);
+    area_splash(g);
     // Boss bar.
     let tc = pen(Anchor::TopCenter);
     if let Some(b) = g.enemies.iter().find(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle)) {
@@ -695,6 +696,40 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
 thread_local! {
     /// When the boss last woke, so her name can be announced once.
     static BOSS_WOKE: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+thread_local! {
+    static AREA_SEEN: std::cell::Cell<(u32, f64)> = const { std::cell::Cell::new((u32::MAX, 0.0)) };
+}
+
+/// The area's name fades in near the top for a moment after arriving.
+fn area_splash(g: &Game) {
+    let now = get_time();
+    let (_, t0) = AREA_SEEN.with(|c| {
+        if c.get().0 != g.area {
+            c.set((g.area, now));
+        }
+        c.get()
+    });
+    let t = (now - t0) as f32;
+    if t > 3.5 || g.dead {
+        return;
+    }
+    let a = ((t - 0.2) / 0.5).clamp(0.0, 1.0) * ((3.5 - t) / 0.9).min(1.0);
+    let (w, h) = (screen_width(), screen_height());
+    let k = h / 720.0 * if crate::touch::portrait() { 0.8 } else { 1.0 };
+    let cy = h * if crate::touch::portrait() { 0.2 } else { 0.12 };
+    let name = area_name(g.area);
+    let size = 34.0 * k;
+    let nw = label_width(name, size);
+    label(name, w / 2.0 - nw / 2.0 + 2.0, cy + 2.0, size, Color::new(0.0, 0.0, 0.0, a * 0.9));
+    label(name, w / 2.0 - nw / 2.0, cy, size, Color::new(0.93, 0.82, 0.58, a));
+    let sub = if g.area == TOWN { "Sanctuary".to_string() } else { format!("Area level {}", g.area) };
+    let ss = 17.0 * k;
+    let sw = label_width(&sub, ss);
+    label(&sub, w / 2.0 - sw / 2.0, cy + 26.0 * k, ss, Color::new(0.75, 0.72, 0.66, a * 0.9));
+    let rule = (nw / 2.0 + 30.0 * k) * (t / 0.9).min(1.0);
+    draw_line(w / 2.0 - rule, cy + 11.0 * k, w / 2.0 + rule, cy + 11.0 * k, 1.2 * k, Color::new(0.75, 0.55, 0.3, a * 0.8));
 }
 
 /// The boss's name sweeps across the middle of the screen as she wakes.
