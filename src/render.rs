@@ -702,6 +702,24 @@ fn characters(f: &mut Frame, g: &Game, time: f32, walking: bool) {
             );
         }
         f.marks.ring(p3(p.pos, 0.03), 0.5, 0.56, alpha(rgb(255, 170, 80), 0.7));
+    } else {
+        // The fallen hero lies on their back where they died, in a dark pool.
+        let mut body = Builder::default();
+        models::hero(
+            &mut body,
+            &Pose { at: p3(p.pos, 0.0), dir: p.facing, scale: 1.0, walk: 0.0, moving: 0.0, attack: 0.0, flash: false, hurt: false, chilled: false },
+        );
+        let side = vec3(p.facing.y, 0.0, -p.facing.x);
+        let q = Quat::from_axis_angle(side, -1.45);
+        f.solid.append_rotated(body, q, p3(p.pos, 0.34));
+        let head = q * Vec3::Y;
+        let towards = vec2(head.x, head.z).normalize_or_zero();
+        // A thin dark disc in the solid pass, so the body lies in it rather than under it.
+        let blood = rgb(48, 6, 6);
+        for (o, r) in [(1.6, 0.6), (2.1, 0.34), (1.15, 0.4)] {
+            let c = p3(p.pos + towards * o, 0.0);
+            f.solid.limb(c, c + vec3(0.0, 0.015, 0.0), r, r, 12, blood, PLAIN);
+        }
     }
     for e in &g.enemies {
         if e.pos.distance(p.pos) > 22.0 {

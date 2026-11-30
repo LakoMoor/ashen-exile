@@ -136,7 +136,7 @@ impl Shot {
             _ => {}
         }
         let st = g.player.stats();
-        g.player.hp = match self.scene.as_str() { "boss" => st.max_hp * 0.7, "lowlife" => st.max_hp * 0.12, _ => st.max_hp };
+        g.player.hp = match self.scene.as_str() { "boss" => st.max_hp * 0.7, "lowlife" => st.max_hp * 0.12, "death" => 0.0, _ => st.max_hp };
         g.player.mana = st.max_mana * 0.8;
         g.message.1 = 0.0;
     }

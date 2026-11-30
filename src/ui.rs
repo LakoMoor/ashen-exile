@@ -1023,7 +1023,8 @@ fn columns(ui: &Ui, l: &str, x0: f32, x1: f32, y: f32, size: f32) {
 pub fn death(ui: &Ui, g: &Game) -> (bool, bool) {
     // A blood-dark wash over the world and a broad band across the middle.
     ui.rect(Rect::new(0.0, 0.0, ui.w, ui.h), Color::new(0.12, 0.0, 0.0, 0.45));
-    let cy = ui.h * 0.42;
+    // The title sits high and the buttons low, leaving the fallen hero in view.
+    let cy = ui.h * 0.25;
     let band = Rect::new(0.0, cy - 110.0, ui.w, 220.0);
     ui.grad(Rect::new(0.0, band.y, ui.w, band.h / 2.0), Color::new(0.0, 0.0, 0.0, 0.0), Color::new(0.03, 0.0, 0.0, 0.85));
     ui.grad(Rect::new(0.0, cy, ui.w, band.h / 2.0), Color::new(0.03, 0.0, 0.0, 0.85), Color::new(0.0, 0.0, 0.0, 0.0));
@@ -1041,8 +1042,9 @@ pub fn death(ui: &Ui, g: &Game) -> (bool, bool) {
     ui.centered(&format!("{}", crate::hud::area_name(g.area)), ui.w / 2.0, cy + 34.0, 22.0, GOLD_TEXT);
     ui.centered(&format!("Level {}   ·   {} kills", g.player.level, g.kills), ui.w / 2.0, cy + 64.0, 18.0, DIM);
     let bw = 280.0;
-    let a = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, cy + 110.0, bw, 46.0), "Resurrect (R)");
-    let b = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, cy + 166.0, bw, 40.0), "New character");
+    let by = (ui.h * 0.66).max(cy + 110.0);
+    let a = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, by, bw, 46.0), "Resurrect (R)");
+    let b = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, by + 56.0, bw, 40.0), "New character");
     (a, b)
 }
 

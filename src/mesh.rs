@@ -54,6 +54,23 @@ impl Builder {
     }
 
     /// Flat shaded triangle; the normal is turned away from `inside`.
+    /// Appends everything built in `other`, rotated by `q` about `pivot`.
+    pub fn append_rotated(&mut self, other: Builder, q: Quat, pivot: Vec3) {
+        for m in other.finish() {
+            if self.verts.len() + m.vertices.len() > MAX_VERTS {
+                self.flush();
+            }
+            let base = self.verts.len() as u16;
+            for mut v in m.vertices {
+                v.position = pivot + q * (v.position - pivot);
+                let n = q * v.normal.truncate();
+                v.normal = n.extend(v.normal.w);
+                self.verts.push(v);
+            }
+            self.indices.extend(m.indices.iter().map(|i| base + i));
+        }
+    }
+
     pub fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3, inside: Vec3, color: Color, kind: f32) {
         let mut n = (b - a).cross(c - a).normalize_or_zero();
         if n.dot((a + b + c) / 3.0 - inside) < 0.0 {
