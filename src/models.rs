@@ -54,6 +54,14 @@ impl Rig<'_> {
         let r = Vec3::splat(r * self.p.scale);
         self.b.blob(p, r, 0.0, 1, c, GLOW);
     }
+    /// Flattened piece (plate, cloth panel) aligned with the body.
+    fn slab(&mut self, p: (f32, f32, f32), half: (f32, f32, f32), c: Color) {
+        let (at, c) = (self.at(p.0, p.1, p.2), self.paint(c));
+        let s = self.p.scale;
+        self.b.tilt = Quat::from_mat3(&Mat3::from_cols(-self.r, Vec3::Y, self.f));
+        self.b.blob(at, vec3(half.0, half.1, half.2) * s, 0.0, 3, c, PLAIN);
+        self.b.tilt = Quat::IDENTITY;
+    }
     /// Legs with knees; returns the hip bob.
     fn legs(&mut self, spread: f32, hip: f32, thick: f32, c: Color) -> f32 {
         let bob = (self.p.walk * 2.0).sin().abs() * 0.05 * self.p.moving;
@@ -83,34 +91,74 @@ fn rig<'a>(b: &'a mut Builder, p: &'a Pose) -> Rig<'a> {
 
 pub fn hero(b: &mut Builder, p: &Pose) {
     let mut m = rig(b, p);
-    let (leather, cloth, skin) = (rgb(112, 82, 56), rgb(138, 40, 28), rgb(206, 158, 122));
-    let steel = rgb(196, 204, 216);
-    let bob = m.legs(0.17, 0.78, 0.095, rgb(66, 50, 40));
+    let leather = rgb(92, 66, 46);
+    let cloth = rgb(128, 30, 24);
+    let cloth_dark = rgb(84, 20, 18);
+    let skin = rgb(196, 150, 116);
+    let steel = rgb(168, 172, 180);
+    let steel_dark = rgb(96, 98, 108);
+    let brass = rgb(186, 140, 64);
+    let bob = m.legs(0.16, 0.78, 0.09, rgb(52, 42, 36));
     let y = bob;
-    m.limb((0.0, 0.74 + y, 0.0), (0.0, 1.32 + y, 0.04), 0.2, 0.31, leather);
-    m.limb((0.0, 0.82 + y, 0.0), (0.0, 0.92 + y, 0.0), 0.25, 0.25, rgb(222, 120, 36));
-    // Cloak flows behind while moving.
-    let flow = 0.25 + p.moving * 0.35;
-    for x in [-0.14f32, 0.14] {
-        m.limb((x, 1.34 + y, -0.16), (x * 1.9, 0.28 + y + p.moving * 0.2, -flow), 0.15, 0.25, cloth);
+    // Greaves and boots over the legs.
+    for side in [-1.0f32, 1.0] {
+        let swing = p.walk.sin() * side * p.moving;
+        let knee = (side * 0.16, 0.42, swing * 0.18 + 0.07);
+        let foot = (side * 0.18, 0.08, swing * 0.42);
+        m.limb(knee, (foot.0, foot.1 + 0.06, foot.2), 0.085, 0.075, steel_dark);
+        m.ball((knee.0, knee.1, knee.2 + 0.04), 0.08, steel);
+        m.limb((foot.0, 0.05, foot.2 - 0.04), (foot.0, 0.05, foot.2 + 0.18), 0.085, 0.07, leather);
     }
-    for x in [-0.34f32, 0.34] {
-        m.ball((x, 1.3 + y, 0.0), 0.15, rgb(120, 112, 104));
+    // Torso: gambeson under a breastplate, a belt and a tabard front and back.
+    m.limb((0.0, 0.74 + y, 0.0), (0.0, 1.32 + y, 0.02), 0.2, 0.29, leather);
+    m.slab((0.0, 1.14 + y, 0.12), (0.27, 0.24, 0.2), steel);
+    m.slab((0.0, 1.18 + y, 0.3), (0.05, 0.17, 0.04), rgb(214, 218, 226));
+    m.limb((0.0, 0.82 + y, 0.0), (0.0, 0.9 + y, 0.0), 0.24, 0.24, rgb(40, 30, 26));
+    m.ball((0.0, 0.86 + y, 0.22), 0.05, brass);
+    let flap = p.moving * 0.12;
+    m.slab((0.0, 0.62 + y, 0.17 + flap * 0.3), (0.14, 0.2, 0.03), cloth);
+    m.slab((0.0, 0.62 + y, -0.16), (0.15, 0.22, 0.03), cloth_dark);
+    // Long cloak from the shoulders, flowing back as the hero runs.
+    let flow = 0.2 + p.moving * 0.4;
+    for x in [-0.2f32, 0.0, 0.2] {
+        m.limb((x * 0.8, 1.36 + y, -0.18), (x * 1.6, 0.2 + y + p.moving * 0.25, -0.2 - flow), 0.09, 0.17, if x == 0.0 { cloth_dark } else { cloth });
     }
-    m.ball((0.0, 1.56 + y, 0.04), 0.17, skin);
-    m.ball((0.0, 1.62 + y, -0.04), 0.21, rgb(82, 60, 48));
-    // Off hand holds embers.
+    // Layered pauldrons.
+    for side in [-1.0f32, 1.0] {
+        m.slab((side * 0.34, 1.34 + y, 0.0), (0.17, 0.11, 0.17), steel);
+        m.slab((side * 0.38, 1.24 + y, 0.0), (0.15, 0.08, 0.15), steel_dark);
+        m.ball((side * 0.36, 1.42 + y, 0.0), 0.04, brass);
+    }
+    // Gorget, helm with a visor slit and a red crest.
+    m.limb((0.0, 1.36 + y, 0.02), (0.0, 1.48 + y, 0.03), 0.12, 0.1, steel_dark);
+    m.ball((0.0, 1.6 + y, 0.03), 0.17, steel);
+    m.slab((0.0, 1.58 + y, 0.15), (0.1, 0.015, 0.03), rgb(14, 12, 12));
+    m.limb((0.0, 1.62 + y, 0.17), (0.0, 1.5 + y, 0.18), 0.03, 0.03, steel_dark);
+    for i in 0..5 {
+        let t = i as f32 / 4.0;
+        m.limb((0.0, 1.76 + y + t * 0.02, 0.1 - t * 0.28), (0.0, 1.66 + y - t * 0.1, 0.02 - t * 0.36), 0.05, 0.02, cloth);
+    }
+    let _ = skin;
+    // Off hand, gauntleted, holds embers.
     m.limb((-0.36, 1.26 + y, 0.0), (-0.46, 0.98 + y, 0.16), 0.09, 0.07, leather);
-    m.limb((-0.46, 0.98 + y, 0.16), (-0.4, 0.96 + y, 0.42), 0.07, 0.055, skin);
+    m.limb((-0.46, 0.98 + y, 0.16), (-0.4, 0.96 + y, 0.42), 0.075, 0.06, steel);
     m.glow((-0.4, 1.02 + y, 0.5), 0.09, rgb(255, 150, 40));
     // Sword arm sweeps from over the shoulder across the body.
     let k = p.attack;
     let a = if k > 0.0 { 2.2 - k * 3.6 } else { -0.5 };
     let hand = (0.48 - k * 0.55, 1.05 + y + k * 0.1, 0.22 + k * 0.28);
-    m.limb((0.36, 1.26 + y, 0.0), hand, 0.095, 0.065, leather);
-    let tip = (hand.0 + a.sin() * 0.45, hand.1 + a.sin() * 0.55, hand.2 + a.cos() * 0.95);
-    m.limb(hand, tip, 0.055, 0.012, steel);
-    m.limb((hand.0 - 0.12, hand.1, hand.2), (hand.0 + 0.12, hand.1, hand.2), 0.035, 0.035, rgb(180, 140, 60));
+    m.limb((0.36, 1.26 + y, 0.0), hand, 0.095, 0.07, leather);
+    m.ball(hand, 0.075, steel);
+    let dir = (a.sin() * 0.45, a.sin() * 0.55, a.cos() * 0.95);
+    let len = 1.18;
+    let tip = (hand.0 + dir.0 * len, hand.1 + dir.1 * len, hand.2 + dir.2 * len);
+    let base = (hand.0 + dir.0 * 0.12, hand.1 + dir.1 * 0.12, hand.2 + dir.2 * 0.12);
+    m.limb(base, tip, 0.06, 0.008, rgb(206, 212, 222));
+    m.limb(base, (base.0 + dir.0 * 0.7, base.1 + dir.1 * 0.7, base.2 + dir.2 * 0.7), 0.015, 0.012, rgb(120, 124, 134));
+    m.limb((base.0 - 0.16, base.1, base.2), (base.0 + 0.16, base.1, base.2), 0.035, 0.035, brass);
+    let pommel = (hand.0 - dir.0 * 0.16, hand.1 - dir.1 * 0.16, hand.2 - dir.2 * 0.16);
+    m.limb(hand, pommel, 0.035, 0.035, rgb(50, 32, 22));
+    m.ball(pommel, 0.05, brass);
 }
 
 pub fn enemy(b: &mut Builder, kind: Kind, p: &Pose) {
