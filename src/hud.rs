@@ -1078,14 +1078,32 @@ pub fn touch_controls(t: &crate::touch::Touch, g: &Game) {
         let active = pl.flask_active[i] > 0.0;
         round_button(c, r, t.held[b], |_, _, _, _| {});
         let liquid = if i == 0 { rgb(214, 36, 26) } else { rgb(40, 92, 224) };
-        // A little potion: neck, round belly filled to the charge level.
-        draw_rectangle(c.x - r * 0.16, c.y - r * 0.72, r * 0.32, r * 0.36, rgb(130, 116, 84));
-        draw_circle(c.x, c.y + r * 0.12, r * 0.55, rgb(30, 28, 28));
+        // A corked bottle like the desktop flasks: rim, glass, liquid level, glint.
+        let (cy, br) = (c.y + r * 0.16, r * 0.5);
+        let (nw, ntop) = (r * 0.26, c.y - r * 0.55);
+        let rim = rgb(90, 84, 76);
+        let glass = rgb(26, 24, 26);
+        draw_circle(c.x, cy, br + r * 0.06, rim);
+        draw_rectangle(c.x - nw / 2.0 - r * 0.05, ntop, nw + r * 0.1, cy - ntop, rim);
+        draw_circle(c.x, cy, br, glass);
+        draw_rectangle(c.x - nw / 2.0, ntop, nw, cy - ntop, glass);
         let f = (fill / 3.0).clamp(0.0, 1.0);
-        if f > 0.0 {
-            draw_circle(c.x, c.y + r * 0.12 + r * 0.55 * (1.0 - f), r * 0.55 * f, liquid);
+        let bottom = cy + br;
+        let level = bottom - (bottom - ntop - r * 0.04) * f;
+        let step = (r * 0.04).max(1.0);
+        let mut y = bottom - step;
+        while y + step > level {
+            let dy = y + step / 2.0 - cy;
+            let half = if y > cy - br * 0.75 { (br * br - dy * dy).max(0.0).sqrt() } else { nw / 2.0 };
+            let half = half.max(if y < cy { nw / 2.0 } else { 0.0 });
+            let k = 0.55 + (bottom - y) / (bottom - ntop) * 0.45;
+            let top = y.max(level);
+            draw_rectangle(c.x - half + 1.0, top, (half - 1.0) * 2.0, y + step - top, Color::new(liquid.r * k, liquid.g * k, liquid.b * k, 1.0));
+            y -= step;
         }
-        draw_circle(c.x - r * 0.18, c.y - r * 0.02, r * 0.12, alpha(WHITE, 0.5));
+        draw_circle(c.x - br * 0.4, cy - br * 0.35, br * 0.25, alpha(WHITE, 0.25));
+        draw_rectangle(c.x - nw / 2.0 - r * 0.07, ntop - r * 0.04, nw + r * 0.14, r * 0.08, BRONZE);
+        draw_rectangle(c.x - nw / 2.0 + 1.0, ntop - r * 0.24, nw - 2.0, r * 0.2, rgb(150, 112, 70));
         if active {
             draw_circle_lines(c.x, c.y, r * 1.02, r * 0.12, alpha(liquid, 0.9));
         }
