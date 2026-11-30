@@ -473,7 +473,12 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
         for w in run.windows(2) {
             i += 1;
             let k = 40_000 + i * 11;
-            let p = w[0] + (w[1] - w[0]) * r(k);
+            // Patchy rather than a dotted line: whole stretches stay bare.
+            let patch = ((i / 7) as f32 * 1.37).sin() * 0.5 + 0.5;
+            if r(k + 4) > patch * 0.9 {
+                continue;
+            }
+            let p = w[0] + (w[1] - w[0]) * r(k) + Vec2::from_angle(r(k + 5) * 6.28) * r(k + 6) * 0.5;
             let along = (w[1] - w[0]).normalize_or_zero();
             let d = Vec2::from_angle(along.to_angle() + (r(k + 1) - 0.5) * 2.4) * (0.15 + r(k + 2) * 0.3);
             let b = &mut chunks[at(p)].1;
