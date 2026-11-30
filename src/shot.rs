@@ -46,6 +46,7 @@ impl Shot {
             "select" => *front = 1,
             "help" => *help = true,
             "town" => {}
+            "waypoint" => { g.player.pos = WAYPOINT_POS + vec2(-1.5, -2.5); }
             "gate_camp" => { g.player.pos = vec2(31.0, 17.0); }
             "inventory" => *panel = Panel::Inventory,
             "gems" => *panel = Panel::Gems,

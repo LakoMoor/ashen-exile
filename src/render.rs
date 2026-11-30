@@ -1397,15 +1397,47 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
         f.smoke.sprite(fire + vec3((time * 0.5 + i as f32).sin() * 0.3, 1.6 + t * 2.5, 0.0), 0.6 + t * 1.2, right, up, alpha(rgb(90, 80, 72), 0.3 * (1.0 - t)));
     }
     lights.add(fire + vec3(0.0, 1.0, 0.0), 7.0, rgb(255, 150, 70), 1.1 * flick);
-    // Waypoint: a ring of standing stones around a glowing seal.
+    // Waypoint: a raised stone dais, six carved pillars with glowing crystals,
+    // a rune circle on the floor and a slow vortex of motes rising from the seal.
     let w = p3(WAYPOINT_POS, 0.0);
+    let blue = rgb(110, 200, 255);
+    let pulse = 0.5 + 0.5 * (time * 2.0).sin();
+    f.solid.limb(w, w + vec3(0.0, 0.08, 0.0), 1.75, 1.6, 12, rgb(96, 92, 88), ROCK);
+    f.solid.limb(w + vec3(0.0, 0.06, 0.0), w + vec3(0.0, 0.12, 0.0), 1.1, 1.05, 12, rgb(70, 68, 72), ROCK);
     for i in 0..6 {
-        let a = i as f32 / 6.0 * std::f32::consts::TAU;
-        let q = w + vec3(a.cos() * 1.3, 0.0, a.sin() * 1.3);
-        f.solid.limb(q, q + vec3(0.0, 1.1, 0.0), 0.16, 0.1, 5, rgb(150, 146, 140), ROCK);
+        let a = i as f32 / 6.0 * std::f32::consts::TAU + 0.26;
+        let q = w + vec3(a.cos() * 1.45, 0.12, a.sin() * 1.45);
+        f.solid.limb(q, q + vec3(0.0, 0.18, 0.0), 0.24, 0.22, 6, rgb(110, 106, 100), ROCK);
+        f.solid.limb(q + vec3(0.0, 0.18, 0.0), q + vec3(0.0, 1.15, 0.0), 0.15, 0.11, 6, rgb(150, 146, 140), ROCK);
+        f.solid.limb(q + vec3(0.0, 1.15, 0.0), q + vec3(0.0, 1.25, 0.0), 0.17, 0.17, 6, rgb(120, 116, 110), ROCK);
+        // A crystal on each pillar, bobbing slightly.
+        let top = q + vec3(0.0, 1.5 + (time * 1.7 + i as f32).sin() * 0.05, 0.0);
+        f.solid.limb(top - vec3(0.0, 0.18, 0.0), top, 0.0, 0.09, 4, blue, GLOW);
+        f.solid.limb(top, top + vec3(0.0, 0.18, 0.0), 0.09, 0.0, 4, blue, GLOW);
+        f.glow.sprite(top, 0.45, right, up, alpha(blue, 0.35 + 0.2 * pulse));
     }
-    f.marks.ring(w + vec3(0.0, 0.04, 0.0), 0.5, 1.0, alpha(rgb(110, 200, 255), 0.55 + 0.2 * (time * 2.0).sin()));
-    lights.add(w + vec3(0.0, 0.8, 0.0), 4.0, rgb(110, 190, 255), 0.7);
+    let floor = w + vec3(0.0, 0.135, 0.0);
+    f.marks.ring(floor, 0.95, 1.05, alpha(blue, 0.7));
+    f.marks.ring(floor, 0.55, 0.6, alpha(blue, 0.5 + 0.3 * pulse));
+    f.marks.ring(floor, 0.0, 0.5, alpha(rgb(60, 140, 230), 0.25 + 0.2 * pulse));
+    // Runes around the circle, turning slowly.
+    for i in 0..12 {
+        let a = i as f32 / 12.0 * std::f32::consts::TAU + time * 0.15;
+        let c = floor + vec3(a.cos() * 0.78, 0.0, a.sin() * 0.78);
+        let t = vec3(-a.sin(), 0.0, a.cos()) * 0.07;
+        let n = vec3(a.cos(), 0.0, a.sin()) * 0.09;
+        f.marks.tri(c - t - n, c + t - n, c + n * (1.0 + (i % 3) as f32 * 0.4), c + vec3(0.0, -1.0, 0.0), alpha(blue, 0.8), GLOW);
+    }
+    // Rising vortex of motes.
+    for i in 0..18 {
+        let k = ((time * 0.35 + hash(i as u32 * 7) ) % 1.0 + 1.0) % 1.0;
+        let a = hash(i as u32 * 7 + 1) * std::f32::consts::TAU + time * 1.4 + k * 3.0;
+        let r = 0.45 * (1.0 - k * 0.6);
+        let m = floor + vec3(a.cos() * r, 0.1 + k * 2.2, a.sin() * r);
+        f.glow.sprite(m, 0.12, right, up, alpha(rgb(170, 225, 255), (1.0 - k) * 0.9));
+    }
+    f.glow.sprite(floor + vec3(0.0, 0.5, 0.0), 1.6, right, up, alpha(blue, 0.18 + 0.1 * pulse));
+    lights.add(w + vec3(0.0, 1.0, 0.0), 5.0, blue, 0.9);
     let _ = g;
 }
 
