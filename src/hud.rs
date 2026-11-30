@@ -413,7 +413,7 @@ pub fn over_hud() -> bool {
     }
     pen(Anchor::BottomLeft).mouse_in(0.0, 900.0, 520.0, 225.0)
         || pen(Anchor::BottomRight).mouse_in(1480.0, 905.0, 520.0, 220.0)
-        || pen(Anchor::TopLeft).mouse_in(0.0, 0.0, 190.0, 100.0)
+        || pen(Anchor::TopLeft).mouse_in(0.0, 0.0, 190.0, 140.0)
 }
 
 /// Draws the HUD and returns a window the player asked for by clicking it,
@@ -435,12 +435,17 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
         if count == 0 {
             continue;
         }
+        // A breathing halo asks to be clicked; the count sits in a round badge.
+        let pulse = 0.5 + (get_time() as f32 * 2.5 + x * 0.1).sin() * 0.5;
+        glow(tl, x + 27.0, 39.0, 40.0 + pulse * 8.0, if kind == Icon::Passives { rgb(200, 120, 255) } else { rgb(90, 220, 230) });
         tl.socket(x, 12.0, 54.0, 54.0);
         icon(tl, kind, x, 12.0, 54.0);
-        tl.rect(x + 4.0, 72.0, 46.0, 18.0, rgb(10, 9, 8));
-        tl.rect(x + 7.0, 74.0, 40.0, 14.0, if kind == Icon::Passives { rgb(150, 28, 22) } else { rgb(20, 20, 24) });
-        tl.centered(&count.to_string(), x + 27.0, 88.0, 20.0, WHITE);
-        if tl.mouse_in(x, 12.0, 54.0, 78.0) {
+        tl.bevel(x, 12.0, 54.0, 54.0);
+        let (bx, by) = (x + 52.0, 62.0);
+        tl.circle(bx, by, 14.0, BRONZE);
+        tl.circle(bx, by, 11.5, if kind == Icon::Passives { rgb(160, 30, 24) } else { rgb(24, 60, 70) });
+        tl.centered(&count.to_string(), bx, by + 7.0, 19.0, WHITE);
+        if tl.mouse_in(x, 12.0, 68.0, 66.0) {
             tip = Some((name.into(), vec!["Click to open".into()]));
             if ui.left {
                 open = Some(panel);
@@ -448,14 +453,10 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
         }
     }
 
-    // Area tag under the notices.
-    let tag = if g.area == TOWN { area_name(g.area).to_uppercase() } else { format!("AREA {} — {}", g.area, area_name(g.area)) };
-    tl.text(&tag, 14.0, 114.0, 18.0, alpha(PARCHMENT, 0.85));
-
     // Map button under the area tag (top left).
-    let map_btn = tl.mouse_in(14.0, 124.0, 66.0, 40.0);
-    tl.socket(14.0, 124.0, 66.0, 40.0);
-    tl.centered("MAP", 47.0, 150.0, 20.0, if map { GOLD } else { DIM });
+    let map_btn = tl.mouse_in(14.0, 92.0, 66.0, 40.0);
+    tl.socket(14.0, 92.0, 66.0, 40.0);
+    tl.centered("MAP", 47.0, 118.0, 20.0, if map { GOLD } else { DIM });
     if map_btn {
         tip = Some(("Map".into(), vec![if map { "Click to close" } else { "Click to open" }.into()]));
         if ui.left {
@@ -661,9 +662,9 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
 
     if map {
         // Map button on top of the overlay, to close it.
-        tl.socket(14.0, 124.0, 66.0, 40.0);
-        tl.centered("MAP", 47.0, 150.0, 20.0, GOLD);
-        if tl.mouse_in(14.0, 124.0, 66.0, 40.0) {
+        tl.socket(14.0, 92.0, 66.0, 40.0);
+        tl.centered("MAP", 47.0, 118.0, 20.0, GOLD);
+        if tl.mouse_in(14.0, 92.0, 66.0, 40.0) {
             tip = Some(("Map".into(), vec!["Click to close".into()]));
             if ui.left {
                 map_click = true;
@@ -817,6 +818,8 @@ pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
     let name = area_name(g.area);
     let size_t = 24.0 * k;
     p.centered(name, r.x + r.w / 2.0, r.y + r.h + 30.0 * k, size_t, GOLD);
+    let sub = if g.area == TOWN { "Sanctuary".to_string() } else { format!("Area level {}", g.area) };
+    p.centered(&sub, r.x + r.w / 2.0, r.y + r.h + 52.0 * k, 16.0 * k, alpha(PARCHMENT, 0.75));
 }
 
 fn automap(v: &crate::render::View, g: &Game, time: f32, centre: Vec2, scale: f32, k: f32, full: bool) {
