@@ -828,7 +828,17 @@ fn automap(v: &crate::render::View, g: &Game, time: f32, centre: Vec2, scale: f3
         let q = at(d.pos);
         draw_circle(q.x, q.y, 2.0 * k, alpha(GOLD, 0.9));
     }
-    // Monsters are not on the automap; a boss whose lair is known is.
+    // The Tab automap shows no monsters, as in the classic genre; the corner
+    // minimap marks those close by, rares a little larger.
+    if !full {
+        for e in g.enemies.iter().filter(|e| e.kind != Kind::Boss && e.hp > 0.0 && e.pos.distance(g.player.pos) < 22.0) {
+            let q = at(e.pos);
+            let r = if e.rare.is_some() { 3.6 } else { 2.4 } * k;
+            draw_circle(q.x, q.y, r + 1.0 * k, BLACK);
+            draw_circle(q.x, q.y, r, if e.rare.is_some() { rgb(250, 220, 90) } else { rgb(225, 50, 40) });
+        }
+    }
+    // A boss whose lair is known is always marked.
     for e in g.enemies.iter().filter(|e| e.kind == Kind::Boss && known(e.pos)) {
         let q = at(e.pos);
         draw_poly(q.x, q.y, 3, 8.0 * k, 90.0, rgb(240, 70, 40));
