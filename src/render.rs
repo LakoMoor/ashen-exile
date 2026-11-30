@@ -490,22 +490,42 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
             if i % 5 == 0 {
                 mist.push(p);
             }
-            // Gaps and doubles make the ring look dropped rather than placed.
-            if r(k) < 0.25 {
+            // Gaps and a mix of rubble, cairns and the odd cauldron make the rim
+            // look dropped rather than placed.
+            if r(k) < 0.4 {
                 continue;
             }
             let s = 0.42 + r(k + 2) * 0.16;
             let b = &mut chunks[at(p)].1;
-            b.blob(p3(p, s * 0.85), vec3(s, s, s), 0.04, k, iron, PLAIN);
-            b.limb(p3(p, s * 1.6), p3(p, s * 1.95), s * 0.55, s * 0.68, 9, iron, PLAIN);
-            b.limb(p3(p, s * 1.96), p3(p, s * 1.98), s * 0.46, s * 0.46, 9, rgb(12, 9, 10), PLAIN);
-            if i % 3 == 0 {
-                let top = p3(p, s * 2.02);
-                let orange = rgb(214, 128, 40);
-                b.limb(top + vec3(-0.18, 0.0, 0.0), top + vec3(0.18, 0.0, 0.0), 0.028, 0.028, 4, orange, GLOW);
-                b.limb(top, top + vec3(0.0, 0.0, 0.2), 0.028, 0.028, 4, orange, GLOW);
+            let pick = r(k + 5);
+            let stone = bio.stone[(i % 4) as usize];
+            if pick < 0.22 {
+                b.blob(p3(p, s * 0.85), vec3(s, s, s), 0.04, k, iron, PLAIN);
+                b.limb(p3(p, s * 1.6), p3(p, s * 1.95), s * 0.55, s * 0.68, 9, iron, PLAIN);
+                b.limb(p3(p, s * 1.96), p3(p, s * 1.98), s * 0.46, s * 0.46, 9, rgb(12, 9, 10), PLAIN);
+                if i % 2 == 0 {
+                    // Smouldering coals heaped in the bowl.
+                    for c in 0..4u32 {
+                        let o = Vec2::from_angle(c as f32 * 1.7 + r(k + 6) * 6.0) * s * 0.25 * (c as f32).min(1.0);
+                        b.blob(p3(p + o, s * 2.0), vec3(0.11, 0.06, 0.11), 0.3, k + c, if c == 0 { rgb(255, 150, 50) } else { rgb(190, 60, 24) }, GLOW);
+                    }
+                }
+            } else if pick < 0.7 {
+                // Broken masonry: a tilted block and a chip beside it.
+                let a = r(k + 7) * 6.28;
+                let d = Vec2::from_angle(a);
+                b.blob(p3(p, s * 0.45), vec3(s * 1.1, s * 0.6, s * 0.75), 0.12, k, stone, ROCK);
+                b.blob(p3(p + d * s * 1.3, s * 0.2), vec3(s * 0.45, s * 0.3, s * 0.4), 0.2, k + 1, stone, ROCK);
+            } else {
+                // A cairn of stacked stones.
+                let mut y = 0.0;
+                for c in 0..3u32 {
+                    let rr = s * (0.75 - c as f32 * 0.2);
+                    b.blob(p3(p, y + rr * 0.55), vec3(rr, rr * 0.6, rr), 0.15, k + c, stone, ROCK);
+                    y += rr * 1.05;
+                }
             }
-        }
+    }
     }
 
     // Trees, ruins, graves and braziers along the way.
