@@ -881,14 +881,27 @@ pub fn title(ui: &Ui, time: f32) -> bool {
     let cx = w / 2.0;
     let cy = h * if crate::touch::portrait() { 0.25 } else { 0.27 };
     emblem(ui, vec2(cx, cy), time);
-    ui.shadowed("AN ACTION ROLE-PLAYING GAME", cx, cy + 172.0, 18.0, Color::new(0.9, 0.76, 0.5, 0.95));
+    // Subtitle on a dark ribbon with fine gold rules, fading out to both sides.
+    let sy = cy + 172.0;
+    let hband = |y0: f32, y1: f32, c: Color| {
+        let v = |x: f32, y: f32, a: f32| Vertex::new(x * s, y * s, 0.0, 0.0, 0.0, Color::new(c.r, c.g, c.b, c.a * a));
+        draw_mesh(&Mesh {
+            vertices: vec![v(cx - 270.0, y0, 0.0), v(cx, y0, 1.0), v(cx + 270.0, y0, 0.0), v(cx + 270.0, y1, 0.0), v(cx, y1, 1.0), v(cx - 270.0, y1, 0.0)],
+            indices: vec![0, 1, 4, 0, 4, 5, 1, 2, 3, 1, 3, 4],
+            texture: None,
+        });
+    };
+    hband(sy - 22.0, sy + 10.0, Color::new(0.02, 0.01, 0.01, 0.8));
+    hband(sy - 23.5, sy - 22.0, Color::new(0.82, 0.64, 0.34, 0.9));
+    hband(sy + 10.0, sy + 11.5, Color::new(0.82, 0.64, 0.34, 0.9));
+    ui.shadowed("AN ACTION ROLE-PLAYING GAME", cx, sy, 18.0, Color::new(0.93, 0.8, 0.54, 1.0));
     let touch = crate::touch::enabled();
     let pulse = 0.55 + 0.45 * (time * 2.2).sin().abs();
     let prompt = if touch { "TAP TO PLAY" } else { "PRESS ENTER TO PLAY" };
     ui.shadowed(prompt, cx, h * 0.86, 26.0, Color::new(0.95, 0.9, 0.8, pulse));
     ui.text("Ashen Exile 0.3", w - 150.0, h - 16.0, 16.0, DIM);
     if !touch {
-        hint_bar(ui, &[("Enter", "Press to Play"), ("H", "Controls")]);
+        hint_bar(ui, &[("H", "Controls")]);
     }
     ui.left || is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space)
 }
