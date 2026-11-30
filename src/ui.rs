@@ -667,11 +667,34 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
 
 /// Socket gem orb: green for supports, red ring for the active skill.
 fn gem_orb(ui: &Ui, x: f32, y: f32, filled: Option<Color>, hover: bool) {
-    draw_circle(x * ui.s, y * ui.s, 13.0 * ui.s, Color::new(0.05, 0.05, 0.05, 1.0));
-    draw_circle_lines(x * ui.s, y * ui.s, 13.0 * ui.s, 2.5 * ui.s, if hover { GOLD_TEXT } else { Color::new(0.55, 0.45, 0.25, 1.0) });
-    if let Some(c) = filled {
-        draw_circle(x * ui.s, y * ui.s, 9.0 * ui.s, c);
-        draw_circle((x - 3.0) * ui.s, (y - 3.0) * ui.s, 3.0 * ui.s, Color::new(1.0, 1.0, 1.0, 0.5));
+    let s = ui.s;
+    let (x, y) = (x * s, y * s);
+    // Bronze setting with a lit upper rim, then a dark recess.
+    draw_circle(x, y, 14.5 * s, Color::new(0.04, 0.03, 0.02, 1.0));
+    draw_circle(x, y, 13.0 * s, if hover { GOLD_TEXT } else { Color::new(0.5, 0.4, 0.22, 1.0) });
+    draw_circle(x, y - 1.0 * s, 11.5 * s, Color::new(0.72, 0.58, 0.32, 1.0));
+    draw_circle(x, y, 10.5 * s, Color::new(0.03, 0.03, 0.03, 1.0));
+    match filled {
+        Some(c) => {
+            // A cut gem: dark crown, lighter table facet, a bright glint.
+            let dark = Color::new(c.r * 0.4, c.g * 0.4, c.b * 0.4, 1.0);
+            let light = Color::new((c.r * 1.3).min(1.0), (c.g * 1.3).min(1.0), (c.b * 1.3).min(1.0), 1.0);
+            draw_poly(x, y, 8, 9.5 * s, 22.5, dark);
+            draw_poly(x, y - 0.5 * s, 8, 8.0 * s, 22.5, c);
+            draw_poly(x - 0.8 * s, y - 1.5 * s, 8, 4.5 * s, 22.5, light);
+            for a in 0..8 {
+                let t = (a as f32 * 45.0 + 22.5).to_radians();
+                let (u, v) = (t.cos(), t.sin());
+                draw_line(x + u * 4.5 * s, y + v * 4.5 * s, x + u * 9.0 * s, y + v * 9.0 * s, 0.8 * s, Color::new(dark.r, dark.g, dark.b, 0.6));
+            }
+            draw_circle(x - 3.0 * s, y - 3.5 * s, 1.8 * s, Color::new(1.0, 1.0, 1.0, 0.85));
+            draw_circle(x, y, 13.0 * s, Color::new(c.r, c.g, c.b, if hover { 0.25 } else { 0.1 }));
+        }
+        None => {
+            // Empty: a shallow bowl catching a little light at the bottom.
+            draw_circle(x, y + 1.5 * s, 8.0 * s, Color::new(0.09, 0.08, 0.07, 1.0));
+            draw_circle(x, y - 1.0 * s, 7.5 * s, Color::new(0.03, 0.03, 0.03, 1.0));
+        }
     }
 }
 
@@ -694,7 +717,8 @@ pub fn gems(ui: &Ui, g: &mut Game, selected: &mut Option<usize>) {
         let links = 2;
         for j in 0..links {
             let x0 = ax + j as f32 * 44.0;
-            ui.rect(Rect::new(x0 + 12.0, cy - 3.0, 20.0, 6.0), Color::new(0.75, 0.6, 0.3, 1.0));
+            ui.rect(Rect::new(x0 + 12.0, cy - 4.0, 20.0, 8.0), Color::new(0.06, 0.05, 0.03, 1.0));
+            ui.grad(Rect::new(x0 + 12.0, cy - 3.0, 20.0, 6.0), Color::new(0.86, 0.7, 0.4, 1.0), Color::new(0.45, 0.33, 0.16, 1.0));
         }
         gem_orb(ui, ax, cy, Some(Color::new(0.85, 0.2, 0.15, 1.0)), false);
         if Rect::new(ax - 14.0, cy - 14.0, 28.0, 28.0).contains(ui.mouse) {
