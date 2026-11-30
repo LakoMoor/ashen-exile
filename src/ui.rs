@@ -1235,6 +1235,27 @@ fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], pri
     hit
 }
 
+/// A ragged ink blot: a fan of triangles with a wobbling rim.
+fn blot(s: f32, c: Vec2, r: f32, seed: u32, rough: f32, col: Color) {
+    blot_ellipse(s, c, vec2(r, r), seed, rough, col);
+}
+
+fn blot_ellipse(s: f32, c: Vec2, r: Vec2, seed: u32, rough: f32, col: Color) {
+    let n = 20;
+    let mut vertices = vec![Vertex::new(c.x * s, c.y * s, 0.0, 0.0, 0.0, col)];
+    for i in 0..n {
+        let a = i as f32 / n as f32 * std::f32::consts::TAU;
+        let k = 1.0 + (crate::mesh::hash(seed + i as u32) - 0.5) * 2.0 * rough;
+        let p = c + vec2(a.cos() * r.x, a.sin() * r.y) * k;
+        vertices.push(Vertex::new(p.x * s, p.y * s, 0.0, 0.0, 0.0, col));
+    }
+    let mut indices = vec![];
+    for i in 0..n as u16 {
+        indices.extend([0, i + 1, (i + 1) % n as u16 + 1]);
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+}
+
 /// A small gold coin with a rim and a stamped mark.
 fn coin(ui: &Ui, c: Vec2) {
     let s = ui.s;
@@ -1330,22 +1351,34 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
         ui.border(Rect::new(r.x + t, r.y + t, r.w - 2.0 * t, r.h - 2.0 * t), Color::new(0.12, 0.08, 0.04, 0.2 - i as f32 * 0.013));
     }
     let at = |f: (f32, f32)| vec2(r.x + f.0 * r.w, r.y + f.1 * r.h);
-    // Stains and lowlands.
-    for i in 0..40 {
+    // Stains and lowlands: soft, ragged blots rather than circles.
+    for i in 0..34 {
         let p = at((hash(seed + i * 7), hash(seed + i * 7 + 1)));
-        let rad = 20.0 + hash(seed + i * 7 + 2) * 70.0;
-        draw_circle(p.x * s, p.y * s, rad * s, Color::new(0.24, 0.17, 0.09, 0.14));
+        let rad = 24.0 + hash(seed + i * 7 + 2) * 70.0;
+        blot(s, p, rad, seed + i * 31, 0.35, Color::new(0.26, 0.18, 0.09, 0.1));
     }
-    // A lake and a river winding across.
+    // Fibres in the parchment.
+    for i in 0..60 {
+        let p = at((hash(seed + 500 + i), hash(seed + 600 + i)));
+        let d = Vec2::from_angle(hash(seed + 700 + i) * 0.6 - 0.3) * (10.0 + hash(seed + 800 + i) * 30.0);
+        draw_line(p.x * s, p.y * s, (p.x + d.x) * s, (p.y + d.y) * s, 1.0 * s, Color::new(0.3, 0.22, 0.12, 0.18));
+    }
+    // A lake with a pale shore and ripples, and a river winding across.
     let lake = at((0.5 + hash(seed + 3) * 0.2 - 0.1, 0.82));
-    for k in 0..6 {
-        draw_circle((lake.x + (k as f32 - 2.5) * 40.0) * s, (lake.y + (k % 2) as f32 * 14.0) * s, 50.0 * s, Color::new(0.23, 0.25, 0.22, 0.9));
+    blot_ellipse(s, lake, vec2(150.0, 58.0), seed + 9, 0.22, Color::new(0.62, 0.54, 0.38, 0.9));
+    blot_ellipse(s, lake, vec2(138.0, 48.0), seed + 9, 0.22, Color::new(0.24, 0.27, 0.25, 0.92));
+    for k in 0..7u32 {
+        let q = lake + vec2((hash(seed + k * 3) - 0.5) * 180.0, (hash(seed + k * 3 + 1) - 0.5) * 50.0);
+        draw_line((q.x - 9.0) * s, q.y * s, (q.x + 9.0) * s, q.y * s, 1.2 * s, Color::new(0.5, 0.55, 0.5, 0.6));
     }
     let mut prev = at((0.0, 0.2));
-    for k in 1..=40 {
-        let t = k as f32 / 40.0;
+    for k in 1..=60 {
+        let t = k as f32 / 60.0;
         let p = at((t, 0.2 + t * 0.55 + (t * 9.0 + *act as f32).sin() * 0.05));
-        draw_line(prev.x * s, prev.y * s, p.x * s, p.y * s, 7.0 * s, Color::new(0.25, 0.27, 0.24, 0.85));
+        let w = 4.0 + t * 6.0;
+        draw_line(prev.x * s, prev.y * s, p.x * s, p.y * s, (w + 3.0) * s, Color::new(0.6, 0.52, 0.36, 0.7));
+        draw_line(prev.x * s, prev.y * s, p.x * s, p.y * s, w * s, Color::new(0.25, 0.28, 0.26, 0.9));
+        draw_circle(p.x * s, p.y * s, w * 0.5 * s, Color::new(0.25, 0.28, 0.26, 0.9));
         prev = p;
     }
     // Forests: clusters of little inked trees, kept off the route.
@@ -1367,7 +1400,8 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
     // Region names in faded ink.
     for (i, name) in ["Cinder Reach", "The Salt Fens", "Greywood"].iter().enumerate() {
         let p = at((0.18 + i as f32 * 0.3, 0.14 + (i % 2) as f32 * 0.74));
-        ui.text(name, p.x, p.y, 26.0, Color::new(0.2, 0.15, 0.09, 0.55));
+        let ink = if i == 1 { Color::new(0.75, 0.7, 0.58, 0.7) } else { Color::new(0.2, 0.15, 0.09, 0.55) };
+        ui.text(name, p.x, p.y, 26.0, ink);
     }
     // Areas of this act.
     let first = (*act - 1) * AREAS_PER_ACT + 1;
@@ -1397,11 +1431,18 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
             ui.rect(Rect::new(bx, p.y - bh + 4.0, 8.0, bh), Color::new(0.78, 0.72, 0.6, if open { 0.9 } else { 0.35 }));
         }
         let over = p.distance(ui.mouse) < 16.0;
-        let rad = if over { 12.0 } else { 10.0 };
-        draw_circle(p.x * s, p.y * s, (rad + 3.0) * s, Color::new(0.08, 0.06, 0.04, 1.0));
-        draw_circle(p.x * s, p.y * s, rad * s, if open { Color::new(0.2, 0.5, 0.9, 1.0) } else { Color::new(0.3, 0.28, 0.25, 1.0) });
+        let rad = if over { 13.0 } else { 11.0 };
+        // Waypoint seal: dark ring, gilt rim, a cut gem that glows once discovered.
         if open {
-            draw_circle((p.x - 3.0) * s, (p.y - 3.0) * s, 3.5 * s, Color::new(0.75, 0.9, 1.0, 0.9));
+            draw_circle(p.x * s, p.y * s, (rad + 9.0) * s, Color::new(0.4, 0.7, 1.0, 0.12 + 0.06 * (time * 2.0 + i as f32).sin()));
+        }
+        draw_circle(p.x * s, p.y * s, (rad + 4.0) * s, Color::new(0.08, 0.06, 0.04, 1.0));
+        draw_circle_lines(p.x * s, p.y * s, (rad + 2.0) * s, 2.5 * s, if open { Color::new(0.85, 0.68, 0.32, 1.0) } else { Color::new(0.35, 0.3, 0.24, 1.0) });
+        let (gem, hi) = if open { (Color::new(0.18, 0.45, 0.9, 1.0), Color::new(0.7, 0.88, 1.0, 1.0)) } else { (Color::new(0.24, 0.22, 0.2, 1.0), Color::new(0.36, 0.33, 0.3, 1.0)) };
+        draw_poly(p.x * s, p.y * s, 4, rad * 0.85 * s, 0.0, gem);
+        draw_triangle(vec2(p.x, p.y - rad * 0.85) * s, vec2(p.x - rad * 0.85, p.y) * s, vec2(p.x, p.y) * s, hi);
+        if here {
+            draw_circle_lines(p.x * s, p.y * s, (rad + 7.0 + (time * 3.0).sin() * 1.5) * s, 1.5 * s, Color::new(0.95, 0.85, 0.3, 0.9));
         }
         if here {
             let bob = (time * 3.0).sin() * 3.0;
