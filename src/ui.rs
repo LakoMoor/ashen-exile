@@ -1127,6 +1127,34 @@ pub fn title(ui: &Ui, time: f32) -> bool {
     ui.grad(Rect::new(0.0, 0.0, w, sky * 0.55), Color::new(0.03, 0.04, 0.09, 1.0), Color::new(0.1, 0.07, 0.13, 0.97));
     ui.grad(Rect::new(0.0, sky * 0.55, w, sky * 0.3), Color::new(0.1, 0.07, 0.13, 0.97), Color::new(0.55, 0.2, 0.08, 0.75));
     ui.grad(Rect::new(0.0, sky * 0.85, w, sky * 0.25), Color::new(0.55, 0.2, 0.08, 0.75), Color::new(0.2, 0.06, 0.03, 0.0));
+    // Two ranges of jagged peaks along the horizon, drifting with the camera's
+    // slow sweep; their feet melt into the haze over the plain.
+    let sweep = (time * 0.04).sin();
+    for (layer, (peak, shade, drift)) in [(0u32, (sky * 0.56, 0.16, 0.18)), (1, (sky * 0.68, 0.07, 0.32))] {
+        let foot = sky * 1.06;
+        let n = 64;
+        let mut vertices = vec![];
+        let mut indices: Vec<u16> = vec![];
+        for i in 0..=n {
+            let x = i as f32 / n as f32 * w;
+            let wx = x / 220.0 + sweep * drift * 9.0 + layer as f32 * 4.0;
+            let jag = (crate::mesh::hash((wx * 3.0).floor() as u32 + layer * 500) - 0.5) * 0.25;
+            // Sharp tent-shaped peaks of varying height, with smaller crags on their flanks.
+            let tri = |f: f32| 1.0 - ((f.rem_euclid(1.0)) * 2.0 - 1.0).abs();
+            let cell = (wx * 0.9).floor() as u32 + layer * 97;
+            let tall = 0.5 + crate::mesh::hash(cell) * 0.5;
+            let k = tri(wx * 0.9) * tall + tri(wx * 2.3 + 0.3) * 0.22 + tri(wx * 5.7) * 0.07 + jag * 0.4;
+            let y = peak + (1.0 - k) * sky * 0.16;
+            let c = Color::new(shade * 1.2, shade * 0.75, shade * 0.75, 0.95);
+            vertices.push(Vertex::new(x * s, y * s, 0.0, 0.0, 0.0, c));
+            vertices.push(Vertex::new(x * s, foot * s, 0.0, 0.0, 0.0, Color::new(c.r, c.g, c.b, 0.0)));
+            if i > 0 {
+                let a = (i as u16 - 1) * 2;
+                indices.extend([a, a + 1, a + 2, a + 1, a + 3, a + 2]);
+            }
+        }
+        draw_mesh(&Mesh { vertices, indices, texture: None });
+    }
     // Ground darkens toward the bottom, leaving the camp fire as the light.
     ui.grad(Rect::new(0.0, h * 0.55, w, h * 0.45), Color::new(0.0, 0.0, 0.0, 0.0), Color::new(0.0, 0.0, 0.0, 0.75));
     // Falling ash and rising embers.
