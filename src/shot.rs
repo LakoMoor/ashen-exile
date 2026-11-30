@@ -122,6 +122,12 @@ impl Shot {
                 g.enemies.clear();
                 g.player.pos = g.level.at(30.0).0;
             }
+            "run" => {
+                g.enter_area(1);
+                g.enemies.clear();
+                g.player.pos = g.level.at(20.0).0;
+                g.player.move_to = Some(g.level.at(60.0).0);
+            }
             "lowlife" => { g.enter_area(3); g.enemies.clear(); g.player.pos = g.level.at(26.0).0; }
             "death" => { g.enter_area(2); g.dead = true; }
             _ => {}

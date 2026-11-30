@@ -1026,6 +1026,22 @@ fn atmosphere(f: &mut Frame, g: &Game, time: f32, right: Vec3, up: Vec3, mist: &
             f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(74, 80, 86), 0.22));
         }
     }
+    // Dust kicked up behind the hero's feet while running, more in a dodge roll.
+    let speed = g.player.vel.length();
+    if speed > 0.5 && !g.dead {
+        let back = -g.player.vel / speed;
+        let dust = biome(g.area).sand;
+        let dust = Color::new((dust.r * 1.6).min(1.0), (dust.g * 1.55).min(1.0), (dust.b * 1.5).min(1.0), 1.0);
+        let rolling = g.player.dodge_t > 0.0;
+        let n = if rolling { 8 } else { 4 };
+        for k in 0..n {
+            let t = (g.player.walk * 0.35 + k as f32 / n as f32).fract();
+            let side = back.perp() * (hash(k + 70) - 0.5) * 0.5;
+            let p = c + back * (0.25 + t * 1.1) + side;
+            let a = (1.0 - t) * if rolling { 0.75 } else { 0.5 } * (speed / 5.0).min(1.0);
+            f.smoke.sprite(p3(p, 0.12 + t * 0.35), 0.25 + t * 0.55, right, up, alpha(dust, a));
+        }
+    }
     let wrap = |v: f32| (v.rem_euclid(24.0)) - 12.0;
     let zone = if g.area == crate::sim::TOWN { 0 } else { (g.area - 1) % 8 };
     match zone {
