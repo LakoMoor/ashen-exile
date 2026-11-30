@@ -721,9 +721,13 @@ fn characters(f: &mut Frame, g: &Game, time: f32, walking: bool) {
                 let d = Vec2::from_angle(ang) * (0.3 + k * (0.6 + hash(seed + i + 9) * 0.6));
                 let lift = (hash(seed + i + 20) - 0.3) * 0.8 * k - k * k * 0.4;
                 let c = if i % 3 == 0 { rgb(255, 240, 200) } else { rgb(255, 170, 70) };
-                f.glow.sprite(centre + vec3(d.x, lift, d.y), 0.09 * (1.0 - k * 0.6), right, up, alpha(c, 1.0 - k * 0.7));
+                let at = centre + vec3(d.x, lift, d.y);
+                f.glow.sprite(at, 0.16 * (1.0 - k * 0.5), right, up, alpha(c, 1.0 - k * 0.5));
+                // A short streak behind each spark.
+                let back = vec3(d.x, lift, d.y).normalize_or_zero() * 0.18;
+                f.glow.sprite(at - back, 0.1 * (1.0 - k * 0.5), right, up, alpha(c, 0.6 * (1.0 - k)));
             }
-            f.glow.sprite(centre, 0.55 * (1.0 - k), right, up, alpha(rgb(255, 220, 160), 0.5 * (1.0 - k)));
+            f.glow.sprite(centre, 0.8 * (1.0 - k * 0.7), right, up, alpha(rgb(255, 210, 140), 0.7 * (1.0 - k)));
         }
     }
 }

@@ -204,6 +204,7 @@ async fn main() {
             swallow_click = false;
         }
 
+        if let Some(sh) = &shot { sh.stage(&mut game); }
         renderer.world(&view, &game, time);
         let hovered_loot = ui::loot_labels(&ui_frame, &view, &game);
 

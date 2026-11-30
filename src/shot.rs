@@ -74,7 +74,7 @@ impl Shot {
                     g.drops.push(Drop { pos: g.player.pos + vec2(1.5 + k as f32 * 1.4, -1.0), loot: Loot::Item(it) });
                 }
             }
-            "bestiary" => {
+            "bestiary" | "hit" => {
                 g.enter_area(3);
                 g.enemies.clear();
                 g.player.pos = g.level.at(26.0).0;
@@ -136,6 +136,15 @@ impl Shot {
         g.player.hp = match self.scene.as_str() { "boss" => st.max_hp * 0.7, "lowlife" => st.max_hp * 0.12, _ => st.max_hp };
         g.player.mana = st.max_mana * 0.8;
         g.message.1 = 0.0;
+    }
+
+    /// Per-frame staging for moments too short to set up once.
+    pub fn stage(&self, g: &mut Game) {
+        if self.scene == "hit" && self.frames.get() >= 86 {
+            for e in &mut g.enemies {
+                e.flash = 0.1 - (self.frames.get() - 86) as f32 * 0.016;
+            }
+        }
     }
 
     pub fn frame(&self) {
