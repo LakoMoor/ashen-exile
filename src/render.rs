@@ -674,9 +674,15 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
         f.solid.blob(p3(d.pos, 0.14), vec3(0.18, 0.13, 0.18), 0.2, d.pos.x as u32, shade(c, 0.85), PLAIN);
         f.glow.sprite(p3(d.pos, 0.2), 0.42, right, up, alpha(c, 0.4));
         if beam {
-            for i in 0..14 {
-                f.glow.sprite(p3(d.pos, 0.2 + i as f32 * 0.2), 0.2, right, up, alpha(c, 0.55 * (1.0 - i as f32 / 14.0)));
+            // A tall shaft of light, as valuable drops are marked in the genre.
+            let pulse = 0.85 + 0.15 * (d.pos.x * 3.0 + d.pos.y).sin();
+            for i in 0..36 {
+                let t = i as f32 / 36.0;
+                let y = 0.2 + t * 8.0;
+                f.glow.sprite(p3(d.pos, y), 0.34 * (1.0 - t * 0.6), right, up, alpha(c, 0.32 * (1.0 - t) * pulse));
+                f.glow.sprite(p3(d.pos, y), 0.12, right, up, alpha(Color::new(1.0, 1.0, 1.0, 1.0), 0.35 * (1.0 - t)));
             }
+            f.marks.ring(p3(d.pos, 0.03), 0.45, 0.6, alpha(c, 0.55 * pulse));
         }
     }
 }
@@ -1000,11 +1006,13 @@ fn grade(g: &Game) {
     draw_mesh(&Mesh { vertices, indices, texture: None });
     // Cold air toward the top of the screen; a faint ember tint in camp.
     let _ = g;
-    let band = 12;
-    for i in 0..band {
-        let t = i as f32 / band as f32;
-        draw_rectangle(0.0, h * 0.3 * t, w, h * 0.3 / band as f32 + 1.0, Color::new(0.04, 0.08, 0.12, 0.22 * (1.0 - t)));
-    }
+    let (top, bottom) = (Color::new(0.04, 0.08, 0.12, 0.22), Color::new(0.04, 0.08, 0.12, 0.0));
+    let v = |x: f32, y: f32, c: Color| Vertex::new(x, y, 0.0, 0.0, 0.0, c);
+    draw_mesh(&Mesh {
+        vertices: vec![v(0.0, 0.0, top), v(w, 0.0, top), v(w, h * 0.3, bottom), v(0.0, h * 0.3, bottom)],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        texture: None,
+    });
 }
 
 /// Flat text and bars drawn over the 3D scene.

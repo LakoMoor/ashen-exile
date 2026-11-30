@@ -664,18 +664,47 @@ pub fn area_name(area: u32) -> &'static str {
 /// has seen is drawn: a faint floor, bright edge lines, the ways in and out and the gate.
 /// It is turned like the camera and centred on the hero.
 pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
+    let (w, h) = (screen_width(), screen_height());
+    automap(v, g, time, vec2(w / 2.0, h / 2.0), 0.42, h.min(w * 1.4) / 720.0, true);
+}
+
+/// Corner minimap: the same automap, smaller, in a bronze-rimmed window at the top right.
+pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
+    let (w, h) = (screen_width(), screen_height());
+    let size = (h * 0.24).min(w * 0.2);
+    let k = h / 1125.0;
+    let r = Rect::new(w - size - 14.0 * k, 14.0 * k, size, size);
+    draw_rectangle(r.x - 6.0 * k, r.y - 6.0 * k, r.w + 12.0 * k, r.h + 12.0 * k, rgb(12, 11, 10));
+    draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.02, 0.03, 0.05, 0.78));
+    // The clip is in framebuffer pixels; the UI is in logical ones.
+    let dpi = macroquad::miniquad::window::dpi_scale();
+    unsafe { get_internal_gl() }.quad_gl.scissor(Some(((r.x * dpi) as i32, (r.y * dpi) as i32, (r.w * dpi) as i32, (r.h * dpi) as i32)));
+    automap(v, g, time, r.center(), 0.16, k * 1.1, false);
+    unsafe { get_internal_gl() }.quad_gl.scissor(None);
+    let p = Pen { o: Vec2::ZERO, k: 1.0 };
+    draw_rectangle_lines(r.x - 3.0 * k, r.y - 3.0 * k, r.w + 6.0 * k, r.h + 6.0 * k, 4.0 * k, BRONZE);
+    draw_rectangle_lines(r.x - 6.0 * k, r.y - 6.0 * k, r.w + 12.0 * k, r.h + 12.0 * k, 1.5 * k, rgb(150, 124, 80));
+    for (x, y) in [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)] {
+        draw_poly(x, y, 4, 9.0 * k, 45.0, BRONZE);
+        draw_circle(x, y, 3.5 * k, rgb(170, 40, 28));
+    }
+    let name = area_name(g.area);
+    let size_t = 24.0 * k;
+    p.centered(name, r.x + r.w / 2.0, r.y + r.h + 30.0 * k, size_t, GOLD);
+}
+
+fn automap(v: &crate::render::View, g: &Game, time: f32, centre: Vec2, scale: f32, k: f32, full: bool) {
     use crate::sim::{Npc, MAP_CELL, MAP_CELLS, TOWN};
     let (w, h) = (screen_width(), screen_height());
-    let k = h.min(w * 1.4) / 720.0;
-    let centre = vec2(w / 2.0, h / 2.0);
     let me = v.screen(g.player.pos, 0.0);
-    let scale = 0.42;
     let at = |p: Vec2| centre + (v.screen(p, 0.0) - me) * scale;
     let line = |a: Vec2, b: Vec2, c: Color, t: f32| {
         draw_line(a.x, a.y, b.x, b.y, (t + 2.0) * k, alpha(BLACK, 0.45 * c.a));
         draw_line(a.x, a.y, b.x, b.y, t * k, c);
     };
-    draw_rectangle(0.0, 0.0, w, h, Color::new(0.0, 0.0, 0.02, 0.45));
+    if full {
+        draw_rectangle(0.0, 0.0, w, h, Color::new(0.0, 0.0, 0.02, 0.45));
+    }
     let empty = vec![];
     let seen = g.explored.get(&g.area).unwrap_or(&empty);
     let known = |p: Vec2| {
@@ -730,6 +759,9 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
         let pulse = 1.0 + (time * 3.0).sin() * 0.12;
         draw_poly(q.x, q.y, 4, 7.0 * k * pulse, 45.0, rgb(240, 200, 110));
         draw_poly_lines(q.x, q.y, 4, 7.0 * k * pulse, 45.0, 1.5 * k, BLACK);
+        if !full {
+            continue;
+        }
         let name = area_name(to);
         let size = 15.0 * k;
         label(name, q.x - label_width(name, size) / 2.0 + 1.0, q.y - 11.0 * k + 1.0, size, alpha(BLACK, 0.8));
@@ -763,8 +795,10 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
                     draw_poly_lines(q.x, q.y, 4, 7.0 * k, 0.0, 1.5 * k, BLACK);
                 }
             }
-            let size = 15.0 * k;
-            label(n.name(), q.x - label_width(n.name(), size) / 2.0, q.y - 9.0 * k, size, alpha(WHITE, 0.9));
+            if full {
+                let size = 15.0 * k;
+                label(n.name(), q.x - label_width(n.name(), size) / 2.0, q.y - 9.0 * k, size, alpha(WHITE, 0.9));
+            }
         }
     }
     // Loot, enemies, portal.
@@ -796,6 +830,9 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
     let (l, r) = (centre - f * 5.0 * k + side * 6.0 * k, centre - f * 5.0 * k - side * 6.0 * k);
     draw_triangle(tip, l, r, rgb(90, 230, 110));
     draw_triangle_lines(tip, l, r, 1.5 * k, BLACK);
+    if !full {
+        return;
+    }
     // Area name in the top-right corner.
     let title = if g.area == TOWN { area_name(g.area).to_string() } else { format!("{}  ·  Area {}", area_name(g.area), g.area) };
     let _ = Npc::ALL;

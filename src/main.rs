@@ -304,6 +304,8 @@ async fn main() {
         }
         if show_map {
             hud::map_overlay(&view, &game, time);
+        } else if !touch::portrait() {
+            hud::minimap(&view, &game, time);
         }
         let (asked, map_click) = if touch::portrait() {
             match hud::draw_portrait(&ui_frame, &game, show_map) {

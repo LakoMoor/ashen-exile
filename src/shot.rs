@@ -67,6 +67,11 @@ impl Shot {
             "field" => {
                 g.enter_area(3);
                 g.player.pos = g.level.at(26.0).0;
+                for (k, r) in [crate::items::Rarity::Rare, crate::items::Rarity::Unique, crate::items::Rarity::Magic].into_iter().enumerate() {
+                    let mut it = crate::items::roll_item(&mut rng, 10, 1.0);
+                    it.rarity = r;
+                    g.drops.push(Drop { pos: g.player.pos + vec2(1.5 + k as f32 * 1.4, -1.0), loot: Loot::Item(it) });
+                }
             }
             "exit" => {
                 g.enter_area(3);

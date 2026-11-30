@@ -330,7 +330,7 @@ fn docked(ui: &Ui, right: bool, title: &str) -> Rect {
         Rect::new(18.0, top, ui.w - 36.0, (ui.h - top - 30.0).min(640.0))
     } else {
         let w = (ui.w * 0.36).clamp(380.0, 520.0);
-        Rect::new(if right { ui.w - w - 16.0 } else { 16.0 }, 72.0, w, ui.h - 154.0)
+        Rect::new(if right { ui.w - w - 16.0 } else { 16.0 }, 100.0, w, ui.h - 182.0)
     };
     stone(ui, r);
     ornate_border(ui, r);
