@@ -364,3 +364,46 @@ pub fn enemy(b: &mut Builder, kind: Kind, p: &Pose) {
         }
     }
 }
+
+/// Camp folk. `smith` swings a hammer at the anvil; otherwise a hooded trader.
+pub fn villager(b: &mut Builder, smith: bool, p: &Pose) {
+    let mut m = rig(b, p);
+    let skin = rgb(190, 142, 108);
+    if smith {
+        let shirt = rgb(150, 120, 96);
+        let apron = rgb(74, 50, 34);
+        m.legs(0.18, 0.74, 0.11, rgb(58, 46, 38));
+        m.limb((0.0, 0.7, 0.0), (0.0, 1.34, 0.04), 0.26, 0.34, shirt);
+        m.slab((0.0, 0.95, 0.2), (0.24, 0.38, 0.04), apron);
+        m.limb((0.0, 0.8, 0.0), (0.0, 0.86, 0.0), 0.29, 0.29, rgb(40, 28, 20));
+        m.ball((0.0, 1.58, 0.05), 0.2, skin);
+        // Bald head, a thick braided beard.
+        m.limb((0.0, 1.5, 0.18), (0.0, 1.22, 0.24), 0.13, 0.05, rgb(120, 60, 30));
+        m.ball((0.0, 1.66, -0.02), 0.17, rgb(176, 130, 100));
+        // Off hand holds the work on the anvil; the hammer arm rises and falls.
+        m.limb((-0.36, 1.26, 0.0), (-0.3, 0.98, 0.44), 0.12, 0.1, skin);
+        let k = p.attack;
+        let hand = (0.36, 1.0 + k * 0.7, 0.42 - k * 0.2);
+        m.limb((0.36, 1.26, 0.0), hand, 0.12, 0.1, skin);
+        let head = (hand.0, hand.1 + 0.05, hand.2 + 0.36);
+        m.limb(hand, head, 0.03, 0.03, rgb(90, 64, 40));
+        m.slab(head, (0.07, 0.07, 0.12), rgb(70, 70, 76));
+    } else {
+        let robe = rgb(54, 76, 90);
+        let trim = rgb(170, 140, 70);
+        // Long robe to the ground, hood, a satchel and a lantern on a staff.
+        m.limb((0.0, 0.02, 0.0), (0.0, 1.3, 0.02), 0.4, 0.22, robe);
+        m.limb((0.0, 0.08, 0.0), (0.0, 0.12, 0.0), 0.41, 0.41, trim);
+        m.limb((0.0, 0.88, 0.0), (0.0, 0.94, 0.0), 0.26, 0.26, rgb(80, 54, 34));
+        m.ball((0.0, 1.5, 0.05), 0.15, skin);
+        m.ball((0.0, 1.54, -0.03), 0.2, rgb(40, 58, 70));
+        m.limb((0.0, 1.6, -0.08), (0.0, 1.38, -0.36), 0.12, 0.02, rgb(40, 58, 70));
+        m.limb((0.24, 1.25, -0.1), (-0.24, 0.85, 0.2), 0.03, 0.03, rgb(90, 60, 36));
+        m.slab((-0.26, 0.8, 0.12), (0.1, 0.12, 0.06), rgb(110, 76, 46));
+        m.limb((0.3, 1.24, 0.0), (0.44, 1.0, 0.24), 0.08, 0.06, robe);
+        m.limb((0.46, 0.0, 0.3), (0.46, 1.9, 0.3), 0.03, 0.03, rgb(96, 70, 46));
+        m.limb((0.46, 1.9, 0.3), (0.46, 1.9, 0.5), 0.02, 0.02, rgb(96, 70, 46));
+        m.glow((0.46, 1.78, 0.5), 0.07, rgb(255, 196, 100));
+        m.limb((-0.3, 1.24, 0.0), (-0.36, 1.0, 0.26), 0.08, 0.06, robe);
+    }
+}

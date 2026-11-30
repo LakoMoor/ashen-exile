@@ -1014,9 +1014,17 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
     b.blob(c + vec3(0.0, 0.62, 0.5), Vec3::splat(0.1), 0.0, 3, rgb(200, 170, 80), PLAIN);
     // Trader: robed figure behind a table of wares.
     let v = p3(VENDOR_POS, 0.0);
-    b.limb(v, v + vec3(0.0, 1.35, 0.0), 0.42, 0.24, 8, rgb(60, 82, 96), PLAIN);
-    b.blob(v + vec3(0.0, 1.55, 0.0), Vec3::splat(0.2), 0.0, 5, rgb(206, 158, 122), PLAIN);
-    b.limb(v + vec3(0.0, 1.55, -0.05), v + vec3(0.0, 1.95, -0.12), 0.26, 0.04, 8, rgb(40, 56, 66), PLAIN);
+    let pose = |at: Vec3, attack: f32| crate::models::Pose {
+        at,
+        dir: (vec2(18.0, 19.0) - vec2(at.x, at.z)).normalize_or_zero(),
+        scale: 1.0,
+        walk: 0.0,
+        moving: 0.0,
+        attack,
+        flash: false,
+        chilled: false,
+    };
+    crate::models::villager(b, false, &pose(v, 0.0));
     let t = v + vec3(-0.4, 0.0, 1.0);
     b.limb(t + vec3(-0.9, 0.7, 0.0), t + vec3(0.9, 0.7, 0.0), 0.32, 0.32, 4, rgb(96, 70, 48), PLAIN);
     for (i, col) in [rgb(200, 60, 50), rgb(60, 110, 200), rgb(220, 190, 90)].into_iter().enumerate() {
@@ -1024,8 +1032,10 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
     }
     // Weaponsmith: a broad figure at an anvil beside a glowing forge.
     let m = p3(SMITH_POS, 0.0);
-    b.limb(m, m + vec3(0.0, 1.4, 0.0), 0.5, 0.3, 8, rgb(92, 62, 44), PLAIN);
-    b.blob(m + vec3(0.0, 1.62, 0.0), Vec3::splat(0.21), 0.0, 6, rgb(190, 140, 108), PLAIN);
+    let strike = ((time * 2.2).sin() * 0.5 + 0.5).powf(3.0);
+    let mut sp = pose(m, strike);
+    sp.dir = vec2(0.9, 0.6).normalize();
+    crate::models::villager(b, true, &sp);
     let anvil = m + vec3(0.9, 0.0, 0.6);
     b.limb(anvil, anvil + vec3(0.0, 0.55, 0.0), 0.16, 0.2, 4, rgb(60, 60, 66), PLAIN);
     b.limb(anvil + vec3(-0.35, 0.62, 0.0), anvil + vec3(0.35, 0.62, 0.0), 0.14, 0.09, 4, rgb(80, 80, 88), PLAIN);
@@ -1035,13 +1045,84 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
     f.glow.sprite(forge + vec3(0.0, 0.8, 0.0), 0.7 * glow, right, up, alpha(rgb(255, 120, 40), 0.7));
     lights.add(forge + vec3(0.0, 1.0, 0.0), 4.0, rgb(255, 120, 50), 0.9 * glow);
     let b = &mut f.solid;
-    // Tents around the edge.
+    // A-frame tents with a dark opening facing the fire.
     for (i, (x, z)) in [(9.0f32, 14.0f32), (11.0, 26.5), (26.0, 9.0), (27.0, 28.0)].into_iter().enumerate() {
         let p = vec3(x, 0.0, z);
-        let cloth = if i % 2 == 0 { rgb(150, 120, 86) } else { rgb(122, 54, 40) };
-        b.limb(p, p + vec3(0.0, 2.4, 0.0), 1.5, 0.05, 8, cloth, PLAIN);
-        b.limb(p + vec3(0.0, 2.3, 0.0), p + vec3(0.0, 2.9, 0.0), 0.05, 0.05, 4, rgb(70, 50, 36), PLAIN);
+        let (cloth, dark) = if i % 2 == 0 { (rgb(150, 120, 86), rgb(110, 86, 60)) } else { (rgb(122, 54, 40), rgb(90, 38, 30)) };
+        let to_fire = (vec3(18.0, 0.0, 19.0) - p).normalize();
+        let side = to_fire.cross(Vec3::Y);
+        let (lx, hh, hw) = (1.6, 1.9, 1.5);
+        let top_f = p + to_fire * lx + Vec3::Y * hh;
+        let top_b = p - to_fire * lx + Vec3::Y * hh;
+        for s_ in [-1.0f32, 1.0] {
+            let (fa, ba) = (p + to_fire * lx + side * hw * s_, p - to_fire * lx + side * hw * s_);
+            let inside = p + Vec3::Y * 0.4;
+            let col = if s_ > 0.0 { cloth } else { dark };
+            b.tri(fa, ba, top_b, inside, col, PLAIN);
+            b.tri(fa, top_b, top_f, inside, col, PLAIN);
+            // Darker stripes along the canvas.
+            for k in [0.3f32, 0.62] {
+                let (a1, b1) = (fa.lerp(top_f, k), ba.lerp(top_b, k));
+                b.limb(a1, b1, 0.03, 0.03, 3, if s_ > 0.0 { dark } else { rgb(60, 40, 30) }, PLAIN);
+            }
+            // Guy ropes and stakes.
+            let stake = p + side * s_ * (hw + 1.0);
+            b.limb(top_f, stake + to_fire * lx, 0.012, 0.012, 3, rgb(180, 160, 120), PLAIN);
+            b.limb(stake + to_fire * lx, stake + to_fire * lx + Vec3::Y * 0.25, 0.04, 0.02, 3, rgb(80, 60, 40), PLAIN);
+        }
+        // Back wall, open dark front, ridge pole.
+        let back = [p - to_fire * lx - side * hw, p - to_fire * lx + side * hw, top_b];
+        b.tri(back[0], back[1], back[2], p - to_fire * 3.0, dark, PLAIN);
+        let front = [p + to_fire * lx - side * hw * 0.55, p + to_fire * lx + side * hw * 0.55, top_f - Vec3::Y * 0.5];
+        b.tri(front[0], front[1], front[2], p, rgb(14, 10, 8), PLAIN);
+        b.limb(top_f + to_fire * 0.2, top_b - to_fire * 0.2, 0.05, 0.05, 4, rgb(70, 50, 36), PLAIN);
+        b.limb(top_f, top_f + Vec3::Y * 0.6, 0.04, 0.04, 4, rgb(70, 50, 36), PLAIN);
     }
+    // Palisade of sharpened logs around the camp, open to the road east.
+    let centre = vec2(18.0, 18.0);
+    for i in 0..96u32 {
+        let a = i as f32 / 96.0 * std::f32::consts::TAU;
+        if a.cos() > 0.93 {
+            continue;
+        }
+        let d = Vec2::from_angle(a);
+        let q = centre + d * 18.2;
+        let h = 2.0 + hash(i) * 0.6;
+        let tilt = vec3(d.x, 0.0, d.y) * 0.12;
+        let base = p3(q, 0.0);
+        let col = if i % 3 == 0 { rgb(84, 62, 44) } else { rgb(98, 72, 50) };
+        b.limb(base, base + Vec3::Y * h + tilt, 0.2, 0.18, 5, col, PLAIN);
+        b.limb(base + Vec3::Y * h + tilt, base + Vec3::Y * (h + 0.45) + tilt * 1.2, 0.18, 0.0, 5, rgb(120, 92, 66), PLAIN);
+        if i % 6 == 0 {
+            b.limb(base + Vec3::Y * 1.2 - vec3(d.y, 0.0, -d.x) * 0.9, base + Vec3::Y * 1.2 + vec3(d.y, 0.0, -d.x) * 0.9, 0.05, 0.05, 3, rgb(70, 52, 36), PLAIN);
+        }
+    }
+    // Crates and barrels by the trader and the stash, banners at the gate.
+    for (q, crate_) in [(vec2(24.6, 11.2), true), (vec2(25.4, 12.6), false), (vec2(10.6, 23.6), true), (vec2(11.2, 24.9), false), (vec2(12.4, 25.0), false)] {
+        let at = p3(q, 0.0);
+        if crate_ {
+            b.limb(at, at + Vec3::Y * 0.8, 0.5, 0.5, 4, rgb(120, 90, 56), PLAIN);
+            b.limb(at + vec3(-0.35, 0.0, 0.35), at + vec3(0.35, 0.8, -0.35), 0.05, 0.05, 3, rgb(80, 58, 36), PLAIN);
+        } else {
+            b.limb(at, at + Vec3::Y * 0.9, 0.32, 0.32, 8, rgb(104, 70, 44), PLAIN);
+            for y in [0.15f32, 0.75] {
+                b.limb(at + Vec3::Y * y, at + Vec3::Y * (y + 0.06), 0.34, 0.34, 8, rgb(60, 58, 60), PLAIN);
+            }
+        }
+    }
+    for s_ in [-1.0f32, 1.0] {
+        let q = p3(centre + vec2(18.0, s_ * 3.2), 0.0);
+        b.limb(q, q + Vec3::Y * 3.6, 0.07, 0.06, 4, rgb(70, 50, 36), PLAIN);
+        b.limb(q + Vec3::Y * 3.5 - Vec3::Z * 0.0, q + Vec3::Y * 3.5 + vec3(-0.9, 0.0, 0.0), 0.04, 0.04, 3, rgb(70, 50, 36), PLAIN);
+        let wave = (time * 2.0 + s_).sin() * 0.1;
+        let top = [q + vec3(-0.1, 3.45, 0.0), q + vec3(-0.85, 3.45, 0.0), q + vec3(-0.85 + wave, 1.9, 0.1), q + vec3(-0.1, 2.1, 0.0)];
+        b.quad(top, [Vec2::ZERO; 4], Vec3::Z, rgb(130, 30, 24), PLAIN);
+        b.tri(q + vec3(-0.85, 2.0, 0.05), q + vec3(-0.1, 2.15, 0.05), q + vec3(-0.45 + wave, 1.6, 0.1), q, rgb(130, 30, 24), PLAIN);
+        b.blob(q + vec3(-0.47, 2.8, 0.06), Vec3::splat(0.14), 0.0, 3, rgb(220, 170, 70), PLAIN);
+        f.glow.sprite(q + Vec3::Y * 3.8, 0.5, right, up, alpha(rgb(255, 140, 50), 0.8));
+        lights.add(q + Vec3::Y * 3.8, 5.0, rgb(255, 140, 60), 0.8);
+    }
+    let b = &mut f.solid;
     // Campfire.
     let fire = vec3(18.0, 0.0, 19.0);
     for i in 0..7 {
