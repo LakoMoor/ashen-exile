@@ -643,31 +643,87 @@ pub fn passives(ui: &Ui, g: &mut Game) {
     let r = window(ui, 760.0, 480.0, &format!("Passive Tree  -  {} point(s)", g.player.points));
     let c = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 10.0);
     let at = |i: usize| c + vec2(TREE[i].pos.0 * 108.0, TREE[i].pos.1 * 100.0);
+    let sc = ui.s;
+    let time = get_time() as f32;
+    // A dim starfield and faint orbits behind the tree.
+    let cs = c * sc;
+    for k in 0..6 {
+        let rad = (60.0 + k as f32 * 55.0) * sc;
+        draw_circle_lines(cs.x, cs.y, rad, 1.0 * sc, Color::new(0.55, 0.45, 0.3, 0.07));
+    }
+    for k in 0..80u32 {
+        let p = vec2(r.x + 20.0 + crate::mesh::hash(k * 3 + 11) * (r.w - 40.0), r.y + 60.0 + crate::mesh::hash(k * 3 + 12) * (r.h - 80.0));
+        let tw = 0.3 + 0.3 * (time * 1.3 + k as f32).sin().abs();
+        draw_circle(p.x * sc, p.y * sc, (0.8 + crate::mesh::hash(k + 400)) * sc, Color::new(0.9, 0.85, 0.7, tw * 0.5));
+    }
+    draw_circle(cs.x, cs.y, 90.0 * sc, Color::new(0.9, 0.6, 0.25, 0.05));
+    let notable = |i: usize| i != 0 && TREE[i].links.len() == 1;
     for i in 0..TREE.len() {
         for &l in TREE[i].links {
-            let (a, b) = (at(i) * ui.s, at(l) * ui.s);
-            let on = g.player.passives[i] && g.player.passives[l];
-            draw_line(a.x, a.y, b.x, b.y, 3.0 * ui.s, if on { GOLD_TEXT } else { Color::new(0.3, 0.26, 0.22, 1.0) });
+            let (a, b) = (at(i) * sc, at(l) * sc);
+            let (ai, bi) = (g.player.passives[i], g.player.passives[l]);
+            draw_line(a.x, a.y, b.x, b.y, 7.0 * sc, Color::new(0.05, 0.04, 0.03, 1.0));
+            if ai && bi {
+                draw_line(a.x, a.y, b.x, b.y, 8.0 * sc, Color::new(1.0, 0.7, 0.3, 0.18));
+                draw_line(a.x, a.y, b.x, b.y, 3.5 * sc, Color::new(0.98, 0.82, 0.48, 1.0));
+            } else if ai || bi {
+                draw_line(a.x, a.y, b.x, b.y, 3.0 * sc, Color::new(0.62, 0.5, 0.3, 0.9));
+            } else {
+                draw_line(a.x, a.y, b.x, b.y, 3.0 * sc, Color::new(0.3, 0.26, 0.22, 1.0));
+            }
         }
     }
     let mut tip = None;
     let mut take = None;
+    let bronze = Color::new(0.62, 0.48, 0.28, 1.0);
     for i in 0..TREE.len() {
         let p = at(i);
-        let q = p * ui.s;
+        let q = p * sc;
         let on = g.player.passives[i];
-        let open = g.player.points > 0 && can_allocate(&g.player.passives, i);
-        let col = if on {
-            GOLD_TEXT
+        let open = !on && g.player.points > 0 && can_allocate(&g.player.passives, i);
+        let rad = if i == 0 { 26.0 } else if notable(i) { 23.0 } else { 16.0 };
+        let hover = p.distance(ui.mouse) < rad + 4.0;
+        if on {
+            draw_circle(q.x, q.y, (rad + 10.0) * sc, Color::new(1.0, 0.7, 0.3, 0.14));
+        }
+        if open {
+            let pulse = 0.5 + 0.5 * (time * 3.0).sin();
+            draw_circle_lines(q.x, q.y, (rad + 6.0 + pulse * 2.0) * sc, 2.0 * sc, Color::new(0.6, 0.9, 0.5, 0.4 + pulse * 0.4));
+        }
+        // Frame: notables get spikes and a double ring; the start node rays.
+        if i == 0 {
+            for k in 0..12 {
+                let a = k as f32 / 12.0 * std::f32::consts::TAU + time * 0.1;
+                let d = Vec2::from_angle(a);
+                let side = d.perp() * 4.0 * sc;
+                draw_triangle(q + side, q - side, q + d * (rad + 12.0) * sc, Color::new(0.85, 0.65, 0.3, 0.8));
+            }
+        } else if notable(i) {
+            for k in 0..4 {
+                let d = Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_2 + std::f32::consts::FRAC_PI_4);
+                let side = d.perp() * 6.0 * sc;
+                draw_triangle(q + side, q - side, q + d * (rad + 9.0) * sc, bronze);
+            }
+        }
+        draw_circle(q.x, q.y, (rad + 3.0) * sc, Color::new(0.06, 0.05, 0.04, 1.0));
+        draw_circle_lines(q.x, q.y, (rad + 2.0) * sc, 3.0 * sc, if on || hover { Color::new(0.95, 0.78, 0.42, 1.0) } else { bronze });
+        if notable(i) || i == 0 {
+            draw_circle_lines(q.x, q.y, (rad - 3.0) * sc, 1.2 * sc, Color::new(0.4, 0.3, 0.18, 1.0));
+        }
+        // Face: lit gold when taken, a muted gem otherwise.
+        let (face, hi) = if on {
+            (Color::new(0.85, 0.55, 0.2, 1.0), Color::new(1.0, 0.9, 0.6, 1.0))
         } else if open {
-            Color::new(0.45, 0.6, 0.35, 1.0)
+            (Color::new(0.24, 0.32, 0.2, 1.0), Color::new(0.45, 0.6, 0.38, 1.0))
         } else {
-            Color::new(0.24, 0.21, 0.19, 1.0)
+            (Color::new(0.16, 0.14, 0.13, 1.0), Color::new(0.3, 0.27, 0.24, 1.0))
         };
-        draw_circle(q.x, q.y, 20.0 * ui.s, col);
-        draw_circle_lines(q.x, q.y, 20.0 * ui.s, 2.0 * ui.s, WHITE);
-        ui.centered(TREE[i].name, p.x, p.y + 37.0, 16.0, if on { WHITE } else { DIM });
-        if p.distance(ui.mouse) < 22.0 {
+        draw_circle(q.x, q.y, (rad - 5.0) * sc, face);
+        draw_circle(q.x - (rad * 0.25) * sc, q.y - (rad * 0.25) * sc, (rad * 0.32) * sc, Color::new(hi.r, hi.g, hi.b, 0.55));
+        let size = if notable(i) || i == 0 { 17.0 } else { 15.0 };
+        let col = if on { GOLD_TEXT } else if open { Color::new(0.75, 0.9, 0.7, 1.0) } else { DIM };
+        ui.shadowed(TREE[i].name, p.x, p.y + rad + 22.0, size, col);
+        if hover {
             tip = Some(i);
             if ui.left {
                 take = Some(i);
