@@ -134,6 +134,10 @@ async fn main() {
             } else {
                 let heroes = saves.summaries(&game);
                 chosen = chosen.min(heroes.len().saturating_sub(1));
+                if let Some(h) = heroes.get(chosen) {
+                    let feet = render::View::showcase(&game).screen(game.player.pos, 0.0);
+                    ui::hero_plate(&ui_frame, feet, chosen, h.level);
+                }
                 let choice = ui::select(&ui_frame, &heroes, &mut chosen, confirm_delete);
                 if chosen != saves.active() && !confirm_delete {
                     // Show the highlighted hero in the scene.

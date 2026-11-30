@@ -1273,6 +1273,37 @@ pub enum SelectChoice {
 
 /// Character selection: a framed list on the left with "Create Character" and every saved hero.
 /// `chosen` is the highlighted row; `confirm` is set while a delete waits for a second press.
+/// Name plate at the feet of the hero standing in the select scene.
+pub fn hero_plate(ui: &Ui, feet: Vec2, index: usize, level: u32) {
+    let p = feet / ui.s + vec2(0.0, 34.0);
+    let name = format!("EXILE_{}", index + 1);
+    let sub = format!("Level {} Exile", level);
+    let w = ui.width(&name, 24.0).max(ui.width(&sub, 16.0)) + 70.0;
+    let r = Rect::new(p.x - w * 0.8, p.y, w * 1.6, 58.0);
+    // A dark band fading at both ends, gold rules above and below.
+    let s = ui.s;
+    let v = |x: f32, y: f32, a: f32| Vertex::new(x * s, y * s, 0.0, 0.0, 0.0, Color::new(0.02, 0.015, 0.01, a));
+    draw_mesh(&Mesh {
+        vertices: vec![v(r.x, r.y, 0.0), v(p.x, r.y, 1.0), v(r.x + r.w, r.y, 0.0), v(r.x + r.w, r.y + r.h, 0.0), v(p.x, r.y + r.h, 1.0), v(r.x, r.y + r.h, 0.0)],
+        indices: vec![0, 1, 4, 0, 4, 5, 1, 2, 3, 1, 3, 4],
+        texture: None,
+    });
+    for y in [r.y, r.y + r.h] {
+        let g = |x: f32, a: f32| Vertex::new(x * s, y * s, 0.0, 0.0, 0.0, Color::new(0.85, 0.66, 0.34, a));
+        let h = 1.5 * s;
+        let (l, m, rr) = (g(r.x, 0.0), g(p.x, 0.9), g(r.x + r.w, 0.0));
+        let below = |mut x: Vertex| { x.position.y += h; x };
+        draw_mesh(&Mesh {
+            vertices: vec![l, m, rr, below(rr), below(m), below(l)],
+            indices: vec![0, 1, 4, 0, 4, 5, 1, 2, 3, 1, 3, 4],
+            texture: None,
+        });
+    }
+    draw_poly(p.x * s, r.y * s, 4, 5.0 * s, 45.0, GOLD_TEXT);
+    ui.shadowed(&name, p.x, r.y + 28.0, 24.0, GOLD_TEXT);
+    ui.centered(&sub, p.x, r.y + 49.0, 16.0, Color::new(0.82, 0.78, 0.7, 1.0));
+}
+
 pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, confirm: bool) -> Option<SelectChoice> {
     // Sky gradient at the top and dark ground at the bottom frame the 3D hero.
     let r = if crate::touch::portrait() {

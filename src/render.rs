@@ -1434,13 +1434,14 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
         let a = i as f32 * 0.8;
         f.solid.limb(fire + vec3(a.cos() * 0.4, 0.08, a.sin() * 0.4), fire + vec3(-a.cos() * 0.4, 0.15, -a.sin() * 0.4), 0.07, 0.06, 5, rgb(60, 40, 28), PLAIN);
     }
-    f.solid.blob(fire + vec3(0.0, 0.2, 0.0), vec3(0.22, 0.3 * flick, 0.22), 0.1, 1, rgb(255, 210, 120), GLOW);
-    f.glow.sprite(fire + vec3(0.0, 0.5, 0.0), 1.6 * flick, right, up, alpha(rgb(255, 120, 40), 0.55));
+    f.solid.blob(fire + vec3(0.0, 0.12, 0.0), vec3(0.2, 0.12 * flick, 0.2), 0.3, 1, rgb(255, 120, 40), GLOW);
+    f.glow.sprite(fire + vec3(0.0, 0.5, 0.0), 1.6 * flick, right, up, alpha(rgb(255, 110, 36), 0.4));
     for i in 0..24u32 {
         let t = (time * (0.9 + hash(i) * 0.6) + hash(i + 50)).fract();
         let d = Vec2::from_angle(i as f32 * 2.4 + time) * 0.28 * (1.0 - t);
-        let c = if t < 0.4 { rgb(255, 220, 130) } else { rgb(255, 110, 30) };
-        f.glow.sprite(fire + vec3(d.x, 0.2 + t * 1.6, d.y), 0.45 * (1.0 - t) + 0.08, right, up, alpha(c, 1.0 - t));
+        // Fewer stacked layers near the base keep the core from burning out to white.
+        let c = if t < 0.25 { rgb(255, 200, 110) } else if t < 0.6 { rgb(255, 120, 36) } else { rgb(200, 56, 20) };
+        f.glow.sprite(fire + vec3(d.x * 1.3, 0.2 + t * 1.7, d.y * 1.3), 0.4 * (1.0 - t) + 0.08, right, up, alpha(c, 0.55 * (1.0 - t)));
     }
     for i in 0..8u32 {
         let t = (time * 0.4 + hash(i + 90)).fract();
