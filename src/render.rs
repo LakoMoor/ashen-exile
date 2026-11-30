@@ -1082,7 +1082,7 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
     let centre = vec2(18.0, 18.0);
     for i in 0..96u32 {
         let a = i as f32 / 96.0 * std::f32::consts::TAU;
-        if a.cos() > 0.93 {
+        if (a + 0.1).cos() > 0.972 {
             continue;
         }
         let d = Vec2::from_angle(a);
@@ -1111,7 +1111,7 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
         }
     }
     for s_ in [-1.0f32, 1.0] {
-        let q = p3(centre + vec2(18.0, s_ * 3.2), 0.0);
+        let q = p3(centre + vec2(17.4, -1.8 + s_ * 4.1), 0.0);
         b.limb(q, q + Vec3::Y * 3.6, 0.07, 0.06, 4, rgb(70, 50, 36), PLAIN);
         b.limb(q + Vec3::Y * 3.5 - Vec3::Z * 0.0, q + Vec3::Y * 3.5 + vec3(-0.9, 0.0, 0.0), 0.04, 0.04, 3, rgb(70, 50, 36), PLAIN);
         let wave = (time * 2.0 + s_).sin() * 0.1;
