@@ -1063,6 +1063,8 @@ pub enum TopTap {
 /// Portrait HUD: globes in the top corners with the menu between them,
 /// a full-width boss bar and messages below.
 pub fn draw_portrait(ui: &Ui, g: &Game, map: bool) -> Option<TopTap> {
+    boss_splash(g);
+    area_splash(g);
     let l = crate::touch::layout();
     let u = l.u;
     let w = screen_width();
