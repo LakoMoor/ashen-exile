@@ -335,6 +335,11 @@ fn cooldown(p: Pen, x: f32, y: f32, w: f32, left: f32, total: f32) {
         let f = (left / total).min(1.0);
         p.rect(x, y, w, w * f, alpha(BLACK, 0.72));
         p.line((x, y + w * f), (x + w, y + w * f), 2.0, alpha(GOLD, 0.8));
+        if left >= 0.3 {
+            let t = if left < 10.0 { format!("{:.1}", left) } else { format!("{:.0}", left) };
+            p.centered(&t, x + w / 2.0 + 1.0, y + w / 2.0 + 8.0, 20.0, BLACK);
+            p.centered(&t, x + w / 2.0, y + w / 2.0 + 7.0, 20.0, WHITE);
+        }
     }
 }
 
@@ -346,9 +351,23 @@ fn keycap(p: Pen, x: f32, y: f32, key: &str) {
 
 /// Little mouse with one button highlighted (0 left, 1 middle, 2 right).
 fn mousecap(p: Pen, x: f32, y: f32, button: usize) {
-    p.rect(x - 8.0, y - 10.0, 16.0, 21.0, rgb(14, 12, 11));
-    p.rect(x - 6.0, y - 8.0, 12.0, 17.0, rgb(150, 142, 126));
-    p.rect(x - 6.0 + button as f32 * 4.0, y - 8.0, 4.0, 7.0, rgb(250, 196, 80));
+    // A rounded mouse: dark outline, pale body, the used button lit in gold.
+    let (w, top, h) = (16.0, y - 10.0, 21.0);
+    p.circle(x, top + 7.0, w / 2.0 + 1.5, rgb(14, 12, 11));
+    p.circle(x, top + h - 7.0, w / 2.0 + 1.5, rgb(14, 12, 11));
+    p.rect(x - w / 2.0 - 1.5, top + 7.0, w + 3.0, h - 14.0, rgb(14, 12, 11));
+    let body = rgb(170, 160, 140);
+    p.circle(x, top + 7.0, w / 2.0, body);
+    p.circle(x, top + h - 7.0, w / 2.0, body);
+    p.rect(x - w / 2.0, top + 7.0, w, h - 14.0, body);
+    let lit = rgb(250, 196, 80);
+    match button {
+        0 => p.rect(x - w / 2.0 + 1.0, top + 2.0, w / 2.0 - 1.5, 8.0, lit),
+        2 => p.rect(x + 0.5, top + 2.0, w / 2.0 - 1.5, 8.0, lit),
+        _ => p.rect(x - 1.5, top + 2.0, 3.0, 7.0, lit),
+    }
+    p.line((x, top + 1.0), (x, top + 10.0), 1.0, rgb(60, 54, 46));
+    p.line((x - w / 2.0, top + 10.0), (x + w / 2.0, top + 10.0), 1.0, rgb(60, 54, 46));
 }
 
 fn flask(p: Pen, x: f32, kind: usize, charges: f32, active: bool, key: &str) {

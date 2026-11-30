@@ -129,7 +129,7 @@ impl Shot {
                 g.player.pos = g.level.at(20.0).0;
                 g.player.move_to = Some(g.level.at(60.0).0);
             }
-            "lowlife" => { g.enter_area(3); g.enemies.clear(); g.player.pos = g.level.at(26.0).0; g.player.flasks = [1.2, 2.4]; }
+            "lowlife" => { g.enter_area(3); g.player.cooldowns[FIREBALL] = 4.0; g.enemies.clear(); g.player.pos = g.level.at(26.0).0; g.player.flasks = [1.2, 2.4]; }
             "death" => { g.enter_area(2); g.dead = true; }
             _ => {}
         }
