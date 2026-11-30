@@ -913,7 +913,7 @@ pub fn character(ui: &Ui, g: &Game) {
     ui.rect(pr, Color::new(0.22, 0.07, 0.05, 1.0));
     hero_bust(ui, pr);
     ui.border(pr, Color::new(0.62, 0.48, 0.28, 1.0));
-    ui.text("Exile", pr.x + 100.0, pr.y + 22.0, 24.0, GOLD_TEXT);
+    ui.text(&hero_name(HERO.with(|c| c.get())), pr.x + 100.0, pr.y + 22.0, 24.0, GOLD_TEXT);
     ui.text(&format!("Level {} Exile", p.level), pr.x + 100.0, pr.y + 46.0, 18.0, DIM);
     let xb = Rect::new(r.x + 26.0, pr.y + 72.0, r.w - 52.0, 10.0);
     ui.rect(xb, Color::new(0.04, 0.04, 0.05, 1.0));
@@ -1275,10 +1275,24 @@ pub enum SelectChoice {
 
 /// Character selection: a framed list on the left with "Create Character" and every saved hero.
 /// `chosen` is the highlighted row; `confirm` is set while a delete waits for a second press.
+thread_local! {
+    static HERO: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Which roster slot is being played, so panels can name the hero.
+pub fn set_hero(i: usize) {
+    HERO.with(|c| c.set(i));
+}
+
+/// Heroes have no chosen names yet; they are known by their roster slot.
+fn hero_name(i: usize) -> String {
+    format!("EXILE_{}", i + 1)
+}
+
 /// Name plate at the feet of the hero standing in the select scene.
 pub fn hero_plate(ui: &Ui, feet: Vec2, index: usize, level: u32) {
     let p = feet / ui.s + vec2(0.0, 34.0);
-    let name = format!("EXILE_{}", index + 1);
+    let name = hero_name(index);
     let sub = format!("Level {} Exile", level);
     let w = ui.width(&name, 24.0).max(ui.width(&sub, 16.0)) + 70.0;
     let r = Rect::new(p.x - w * 0.8, p.y, w * 1.6, 58.0);
@@ -1365,7 +1379,7 @@ pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, conf
         } else if over {
             ui.border(row, DIM);
         }
-        ui.text(&format!("EXILE_{}", i + 1), row.x + 6.0, row.y + 19.0, 20.0, GOLD_TEXT);
+        ui.text(&hero_name(i), row.x + 6.0, row.y + 19.0, 20.0, GOLD_TEXT);
         // Portrait.
         let pr = Rect::new(row.x + 10.0, row.y + 26.0, 84.0, 60.0);
         ui.rect(pr, Color::new(0.22 + 0.05 * (i % 3) as f32, 0.07, 0.05, 1.0));

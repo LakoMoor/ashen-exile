@@ -314,6 +314,7 @@ async fn main() {
         }
         let (asked, map_click) = if touch::portrait() {
             hud::set_quiet(panel != Panel::None || paused || help || show_map);
+            ui::set_hero(saves.active());
             match hud::draw_portrait(&ui_frame, &game, show_map) {
                 Some(hud::TopTap::Panel(p)) => (Some(p), false),
                 Some(hud::TopTap::Map) => (None, true),
@@ -328,6 +329,7 @@ async fn main() {
             }
         } else {
             hud::set_quiet(panel != Panel::None || paused || help || show_map);
+            ui::set_hero(saves.active());
             hud::draw(&ui_frame, &game, show_map)
         };
         if touch::enabled() && playing {
