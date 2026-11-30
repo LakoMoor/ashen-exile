@@ -716,6 +716,38 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
         }
     }
 
+    // While the boss lives its arena burns with a ritual circle.
+    if g.enemies.iter().any(|e| e.kind == Kind::Boss && e.hp > 0.0) {
+        let c = g.level.arena();
+        let pulse = 0.75 + 0.25 * (time * 2.0).sin();
+        let red = rgb(220, 40, 60);
+        for (r, w) in [(8.6, 0.12), (8.2, 0.05), (5.4, 0.08)] {
+            f.marks.ring(p3(c, 0.05), r - w, r, alpha(red, 0.55 * pulse));
+        }
+        // Runes between the rings and a slowly turning star.
+        for i in 0..24u32 {
+            let ang = i as f32 / 24.0 * std::f32::consts::TAU + time * 0.05;
+            let d = Vec2::from_angle(ang);
+            let (a, b) = (c + d * 6.2, c + d * 7.5);
+            let side = d.perp() * (0.12 + hash(i) * 0.12);
+            let q = [p3(a - side, 0.055), p3(a + side, 0.055), p3(b + side * 0.3, 0.055), p3(b - side * 0.3, 0.055)];
+            f.marks.quad(q, [Vec2::ZERO; 4], Vec3::Y, alpha(red, 0.4 * pulse), PLAIN);
+        }
+        for i in 0..5 {
+            let ang = |j: i32| Vec2::from_angle(j as f32 * std::f32::consts::TAU * 2.0 / 5.0 - time * 0.08);
+            let (a, b) = (c + ang(i) * 5.3, c + ang(i + 1) * 5.3);
+            let side = (b - a).perp().normalize() * 0.05;
+            let q = [p3(a - side, 0.056), p3(a + side, 0.056), p3(b + side, 0.056), p3(b - side, 0.056)];
+            f.marks.quad(q, [Vec2::ZERO; 4], Vec3::Y, alpha(red, 0.45 * pulse), PLAIN);
+        }
+        for i in 0..18u32 {
+            let t = (time * 0.4 + hash(i)).fract();
+            let d = Vec2::from_angle(hash(i + 5) * 6.283) * 8.4;
+            f.glow.sprite(p3(c + d, t * 2.5), 0.1, right, up, alpha(rgb(255, 90, 90), 1.0 - t));
+        }
+        lights.add(p3(c, 0.8), 9.0, red, 0.5 * pulse);
+    }
+
     if let Some(p) = g.portal {
         let blue = rgb(90, 200, 255);
         for i in 0..3 {

@@ -317,6 +317,26 @@ pub fn enemy(b: &mut Builder, kind: Kind, p: &Pose) {
             for (x, h) in [(-0.34f32, 2.42f32), (-0.16, 2.55), (0.0, 2.62), (0.16, 2.55), (0.34, 2.42)] {
                 m.limb((x * 0.4, 2.08, 0.06), (x, h, -0.18), 0.05, 0.0, rgb(38, 28, 30));
             }
+            // Cobra hood flaring behind the head, ribbed and patterned.
+            let gold = rgb(200, 156, 70);
+            for i in 0..7 {
+                let t = i as f32 / 6.0 - 0.5;
+                let (x, h) = (t * 1.1, 2.0 - t.abs() * 0.5);
+                m.limb((t * 0.2, 1.72, -0.05), (x, h, -0.12), 0.09, 0.05, if i % 2 == 0 { hide } else { rgb(120, 70, 58) });
+                m.ball((x * 0.7, h - 0.05, -0.06), 0.045, rgb(220, 190, 120));
+            }
+            // Circlet with a burning gem, collar and armbands.
+            m.limb((-0.15, 2.07, 0.12), (0.15, 2.07, 0.12), 0.035, 0.035, gold);
+            m.glow((0.0, 2.1, 0.3), 0.045, rgb(255, 60, 90));
+            m.limb((-0.3, 1.6, 0.12), (0.3, 1.6, 0.12), 0.05, 0.05, gold);
+            for x in [-0.18f32, 0.0, 0.18] {
+                m.ball((x, 1.52, 0.3), 0.04, rgb(255, 80, 60));
+            }
+            // A ridge of fins down the back of the coil.
+            for i in 1..12 {
+                let (a, w) = (spine(i as f32), 0.34 * (1.0 - i as f32 / 25.0));
+                m.limb((a.0, a.1 + w * 0.8, a.2), (a.0, a.1 + w * 0.8 + 0.22, a.2 - 0.12), 0.05, 0.0, rgb(150, 50, 44));
+            }
             for side in [-1.0f32, 1.0] {
                 let raise = k * 0.8;
                 let shoulder = (side * 0.36, 1.56, 0.05);
@@ -325,6 +345,7 @@ pub fn enemy(b: &mut Builder, kind: Kind, p: &Pose) {
                 m.ball(shoulder, 0.16, hide);
                 m.limb(shoulder, elbow, 0.12, 0.085, pale);
                 m.limb(elbow, hand, 0.085, 0.06, pale);
+                m.limb((elbow.0 * 0.95, elbow.1, elbow.2), (elbow.0 * 0.9 + hand.0 * 0.1, elbow.1 * 0.9 + hand.1 * 0.1, elbow.2 + 0.05), 0.1, 0.1, gold);
                 m.ball(hand, 0.09, pale);
                 let mid = (side * 1.1, hand.1 + 0.22 + k * 0.4, hand.2 + 0.65 - k * 0.7);
                 let tip = (side * 1.2, mid.1 + 0.12 + k * 0.3, mid.2 + 0.85 - k * 0.8);
