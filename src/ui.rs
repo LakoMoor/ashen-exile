@@ -1258,15 +1258,31 @@ pub fn party(ui: &Ui, g: &Game) {
 }
 
 /// Options window. Returns true when something changed.
+/// Section title centred between two gold rules across a window.
+fn section(ui: &Ui, r: Rect, title: &str, y: f32) {
+    let tw = ui.width(title, 18.0);
+    let cx = r.x + r.w / 2.0;
+    let gold = Color::new(0.62, 0.48, 0.28, 0.8);
+    ui.rect(Rect::new(r.x + 30.0, y - 6.0, cx - tw / 2.0 - 12.0 - (r.x + 30.0), 1.0), gold);
+    ui.rect(Rect::new(cx + tw / 2.0 + 12.0, y - 6.0, r.x + r.w - 30.0 - (cx + tw / 2.0 + 12.0), 1.0), gold);
+    ui.centered(title, cx, y, 18.0, GOLD_TEXT);
+}
+
 pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
     let r = window(ui, 560.0, 560.0, "Options");
     let before = *s;
-    ui.text("AUDIO", r.x + 30.0, r.y + 76.0, 18.0, GOLD_TEXT);
+    section(ui, r, "Audio", r.y + 76.0);
     ui.text("Master volume", r.x + 30.0, r.y + 108.0, 18.0, WHITE);
     let bar = Rect::new(r.x + 220.0, r.y + 94.0, 260.0, 16.0);
     ui.rect(bar, Color::new(0.0, 0.0, 0.0, 0.8));
-    ui.rect(Rect::new(bar.x, bar.y, bar.w * s.volume, bar.h), Color::new(0.7, 0.55, 0.3, 1.0));
+    ui.grad(Rect::new(bar.x, bar.y, bar.w * s.volume, bar.h), Color::new(0.9, 0.72, 0.4, 1.0), Color::new(0.55, 0.4, 0.18, 1.0));
     ui.border(bar, Color::new(0.5, 0.4, 0.25, 1.0));
+    // Knob: a bronze diamond on the end of the fill.
+    let kx = (bar.x + bar.w * s.volume) * ui.s;
+    let ky = (bar.y + bar.h / 2.0) * ui.s;
+    draw_poly(kx, ky, 4, 13.0 * ui.s, 0.0, Color::new(0.1, 0.08, 0.06, 1.0));
+    draw_poly(kx, ky, 4, 10.0 * ui.s, 0.0, Color::new(0.78, 0.6, 0.32, 1.0));
+    draw_poly(kx, ky, 4, 4.0 * ui.s, 0.0, Color::new(0.65, 0.12, 0.08, 1.0));
     ui.text(&format!("{:.0}%", s.volume * 100.0), bar.x + bar.w + 10.0, r.y + 108.0, 17.0, DIM);
     let grab = Rect::new(bar.x - 6.0, bar.y - 8.0, bar.w + 12.0, bar.h + 16.0);
     if grab.contains(ui.mouse) && is_mouse_button_down(MouseButton::Left) {
@@ -1276,27 +1292,49 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
         ui.text(label, r.x + 30.0, y + 18.0, 18.0, WHITE);
         let b = Rect::new(r.x + 220.0, y, 110.0, 26.0);
         let over = b.contains(ui.mouse);
-        ui.rect(b, if *on { Color::new(0.3, 0.22, 0.1, 1.0) } else { Color::new(0.1, 0.08, 0.07, 1.0) });
+        // A two-position switch: the lit half shows the setting.
+        ui.rect(b, Color::new(0.06, 0.05, 0.04, 1.0));
+        let half = Rect::new(if *on { b.x + b.w / 2.0 } else { b.x }, b.y, b.w / 2.0, b.h);
+        if *on {
+            ui.grad(half, Color::new(0.75, 0.5, 0.2, 1.0), Color::new(0.45, 0.26, 0.08, 1.0));
+        } else {
+            ui.grad(half, Color::new(0.3, 0.27, 0.24, 1.0), Color::new(0.16, 0.14, 0.12, 1.0));
+        }
         ui.border(b, if over { GOLD_TEXT } else { Color::new(0.5, 0.4, 0.25, 1.0) });
-        ui.centered(if *on { "On" } else { "Off" }, b.x + b.w / 2.0, b.y + 19.0, 17.0, WHITE);
+        ui.centered("Off", b.x + b.w / 4.0, b.y + 19.0, 16.0, if *on { DIM } else { WHITE });
+        ui.centered("On", b.x + b.w * 0.75, b.y + 19.0, 16.0, if *on { WHITE } else { DIM });
         if over && ui.left { *on = !*on; }
     };
     let mut sound = !s.muted;
     toggle("Sound (M)", r.y + 126.0, &mut sound);
     s.muted = !sound;
-    ui.text("GRAPHICS", r.x + 30.0, r.y + 190.0, 18.0, GOLD_TEXT);
+    section(ui, r, "Graphics", r.y + 190.0);
     toggle("Shadows", r.y + 202.0, &mut s.shadows);
     toggle("Show FPS (F3)", r.y + 238.0, &mut s.show_fps);
-    ui.text("CONTROLS", r.x + 30.0, r.y + 300.0, 18.0, GOLD_TEXT);
+    section(ui, r, "Controls", r.y + 300.0);
     let keys = [
-        ("Move", "WASD / Left mouse"), ("Fireball", "Right mouse"), ("Frost Nova / Leap Slam", "Q / E"),
+        ("Move", "WASD / LMB"), ("Fireball", "RMB"), ("Frost Nova / Leap Slam", "Q / E"),
         ("Dodge roll", "Space"), ("Flasks", "1 / 2"), ("Inventory · Gems · Passives", "I · G · P"),
         ("Character · Party", "C · O"), ("Map · World map · Portal", "Tab · U · T"),
     ];
     for (i, (k, v)) in keys.iter().enumerate() {
         let y = r.y + 326.0 + i as f32 * 24.0;
         ui.text(k, r.x + 30.0, y, 16.0, DIM);
-        ui.text(v, r.x + 330.0, y, 16.0, WHITE);
+        // Each key on its own small cap; separators stay as plain text.
+        let mut x = r.x + 300.0;
+        for part in v.split(' ') {
+            if part == "/" || part == "·" {
+                ui.text(part, x, y, 15.0, DIM);
+                x += ui.width(part, 15.0) + 6.0;
+                continue;
+            }
+            let w = ui.width(part, 14.0) + 12.0;
+            let cap = Rect::new(x, y - 15.0, w, 20.0);
+            ui.grad(cap, Color::new(0.2, 0.18, 0.16, 1.0), Color::new(0.08, 0.07, 0.06, 1.0));
+            ui.border(cap, Color::new(0.5, 0.42, 0.3, 1.0));
+            ui.text(part, x + 6.0, y, 14.0, WHITE);
+            x += w + 6.0;
+        }
     }
     *s != before
 }
