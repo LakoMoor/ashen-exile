@@ -3,6 +3,7 @@ use crate::hud::skill_icon;
 use crate::items::*;
 use crate::render::{label, label_width, rarity_color, View};
 use crate::sim::*;
+use macroquad::models::{Mesh, Vertex};
 use macroquad::prelude::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -35,7 +36,9 @@ pub struct Ui {
 
 impl Ui {
     pub fn new() -> Ui {
-        let s = (screen_height() / 720.0).min(screen_width() / 960.0).max(0.3);
+        // Portrait phones get a 640-unit-wide canvas so text stays readable;
+        // windows wider than that shrink to fit (see `fit`).
+        let s = if crate::touch::portrait() { screen_width() / 640.0 } else { (screen_height() / 720.0).min(screen_width() / 960.0) }.max(0.3);
         Ui {
             s,
             w: screen_width() / s,
@@ -60,11 +63,52 @@ impl Ui {
     fn centered(&self, t: &str, x: f32, y: f32, size: f32, c: Color) {
         self.text(t, x - self.width(t, size) / 2.0, y, size, c);
     }
+    /// The same canvas, scaled down if needed so a window `width` units wide fits the screen.
+    pub fn fit(&self, width: f32) -> Ui {
+        let s = self.s.min(screen_width() / (width + 40.0));
+        Ui { s, w: screen_width() / s, h: screen_height() / s, mouse: Vec2::from(mouse_position()) / s, left: self.left, right: self.right }
+    }
+    fn line(&self, a: Vec2, b: Vec2, w: f32, c: Color) {
+        draw_line(a.x * self.s, a.y * self.s, b.x * self.s, b.y * self.s, w * self.s, c);
+    }
+    /// Vertical gradient fill.
+    fn grad(&self, r: Rect, top: Color, bottom: Color) {
+        let v = |x: f32, y: f32, c: Color| Vertex::new(x * self.s, y * self.s, 0.0, 0.0, 0.0, c);
+        draw_mesh(&Mesh {
+            vertices: vec![v(r.x, r.y, top), v(r.x + r.w, r.y, top), v(r.x + r.w, r.y + r.h, bottom), v(r.x, r.y + r.h, bottom)],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            texture: None,
+        });
+    }
+    /// Text with a dark drop shadow, for legibility over the scene.
+    fn shadowed(&self, t: &str, x: f32, y: f32, size: f32, c: Color) {
+        let w = self.width(t, size);
+        self.text(t, x - w / 2.0 + 2.0, y + 2.0, size, Color::new(0.0, 0.0, 0.0, 0.8 * c.a));
+        self.text(t, x - w / 2.0, y, size, c);
+    }
+    /// Copper-red plate button with a lit top edge, as on the in-game menu of an action RPG.
     pub fn button(&self, r: Rect, label: &str) -> bool {
         let over = r.contains(self.mouse);
-        self.rect(r, if over { Color::new(0.35, 0.2, 0.12, 0.98) } else { Color::new(0.16, 0.12, 0.1, 0.96) });
-        self.border(r, GOLD_TEXT);
-        self.centered(label, r.x + r.w / 2.0, r.y + r.h / 2.0 + 7.0, 24.0, WHITE);
+        self.rect(Rect::new(r.x - 3.0, r.y - 3.0, r.w + 6.0, r.h + 6.0), Color::new(0.05, 0.035, 0.025, 1.0));
+        self.border(Rect::new(r.x - 3.0, r.y - 3.0, r.w + 6.0, r.h + 6.0), Color::new(0.42, 0.32, 0.2, 1.0));
+        let (top, bottom) = if over {
+            (Color::new(0.93, 0.5, 0.2, 1.0), Color::new(0.55, 0.2, 0.07, 1.0))
+        } else {
+            (Color::new(0.62, 0.27, 0.13, 1.0), Color::new(0.33, 0.12, 0.06, 1.0))
+        };
+        self.grad(Rect::new(r.x, r.y, r.w, r.h * 0.5), top, Color::new((top.r + bottom.r) / 2.0, (top.g + bottom.g) / 2.0, (top.b + bottom.b) / 2.0, 1.0));
+        self.grad(Rect::new(r.x, r.y + r.h * 0.5, r.w, r.h * 0.5), Color::new((top.r + bottom.r) / 2.0, (top.g + bottom.g) / 2.0, (top.b + bottom.b) / 2.0, 1.0), bottom);
+        // Worn speckle so the plate does not look like flat paint.
+        for i in 0..(r.w / 9.0) as u32 {
+            let a = crate::mesh::hash(i * 7 + r.y as u32);
+            let b = crate::mesh::hash(i * 7 + 3 + r.x as u32);
+            self.rect(Rect::new(r.x + 3.0 + a * (r.w - 8.0), r.y + 3.0 + b * (r.h - 6.0), 3.0, 1.5), Color::new(0.0, 0.0, 0.0, 0.18));
+        }
+        self.rect(Rect::new(r.x + 2.0, r.y + 1.0, r.w - 4.0, 1.5), Color::new(1.0, 0.75, 0.5, if over { 0.7 } else { 0.4 }));
+        self.rect(Rect::new(r.x, r.y + r.h - 2.0, r.w, 2.0), Color::new(0.0, 0.0, 0.0, 0.45));
+        self.border(r, Color::new(0.14, 0.07, 0.04, 1.0));
+        let size = if r.h < 36.0 { 18.0 } else { 21.0 };
+        self.shadowed(&label.to_uppercase(), r.x + r.w / 2.0, r.y + r.h / 2.0 + size * 0.33, size, Color::new(1.0, 0.95, 0.86, 1.0));
         over && self.left
     }
     pub fn tooltip(&self, title: &str, color: Color, lines: &[String]) {
@@ -73,11 +117,15 @@ impl Ui {
         let h = 48.0 + lines.len() as f32 * 21.0;
         let x = (self.mouse.x + 18.0).clamp(4.0, self.w - w - 4.0);
         let y = (self.mouse.y - h - 8.0).max(4.0);
-        self.rect(Rect::new(x, y, w, h), Color::new(0.0, 0.0, 0.0, 0.93));
+        self.rect(Rect::new(x - 2.0, y - 2.0, w + 4.0, h + 4.0), Color::new(0.0, 0.0, 0.0, 0.6));
+        self.rect(Rect::new(x, y, w, h), Color::new(0.02, 0.02, 0.025, 0.95));
         let head = Rect::new(x, y, w, 32.0);
-        self.rect(head, Color::new(color.r * 0.3, color.g * 0.3, color.b * 0.3, 1.0));
+        self.grad(head, Color::new(color.r * 0.42, color.g * 0.42, color.b * 0.42, 1.0), Color::new(color.r * 0.16, color.g * 0.16, color.b * 0.16, 1.0));
         self.border(head, Color::new(color.r * 0.8, color.g * 0.8, color.b * 0.8, 1.0));
         self.border(Rect::new(x, y, w, h), Color::new(color.r * 0.6, color.g * 0.6, color.b * 0.6, 1.0));
+        for cx in [x + 10.0, x + w - 10.0] {
+            draw_poly(cx * self.s, (y + 16.0) * self.s, 4, 5.0 * self.s, 45.0, Color::new(color.r * 0.9, color.g * 0.9, color.b * 0.9, 1.0));
+        }
         self.centered(title, x + w / 2.0, y + 23.0, 21.0, color);
         let blue = Color::new(0.53, 0.53, 1.0, 1.0);
         for (i, l) in lines.iter().enumerate() {
@@ -133,9 +181,19 @@ pub fn take_close() -> bool {
 fn close_button(ui: &Ui, r: Rect) {
     let b = Rect::new(r.x + r.w - 40.0, r.y + 12.0, 28.0, 28.0);
     let over = b.contains(ui.mouse);
-    ui.rect(b, if over { Color::new(0.45, 0.12, 0.08, 0.98) } else { Color::new(0.14, 0.1, 0.08, 0.96) });
-    ui.border(b, if over { GOLD_TEXT } else { Color::new(0.5, 0.4, 0.25, 1.0) });
-    ui.centered("x", b.x + b.w / 2.0, b.y + 20.0, 22.0, if over { WHITE } else { GOLD_TEXT });
+    ui.rect(Rect::new(b.x - 3.0, b.y - 3.0, b.w + 6.0, b.h + 6.0), Color::new(0.04, 0.03, 0.02, 1.0));
+    ui.border(Rect::new(b.x - 2.0, b.y - 2.0, b.w + 4.0, b.h + 4.0), BRONZE);
+    if over {
+        ui.grad(b, Color::new(0.95, 0.42, 0.22, 1.0), Color::new(0.55, 0.12, 0.06, 1.0));
+    } else {
+        ui.grad(b, Color::new(0.74, 0.27, 0.15, 1.0), Color::new(0.38, 0.08, 0.04, 1.0));
+    }
+    ui.rect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, 1.5), Color::new(1.0, 0.75, 0.55, 0.5));
+    let c = vec2(b.x + b.w / 2.0, b.y + b.h / 2.0);
+    for (d, w, col) in [(1.0, 5.0, Color::new(0.2, 0.04, 0.02, 0.8)), (0.0, 3.0, Color::new(1.0, 0.94, 0.86, 1.0))] {
+        ui.line(c + vec2(-7.0, -7.0 + d), c + vec2(7.0, 7.0 + d), w, col);
+        ui.line(c + vec2(7.0, -7.0 + d), c + vec2(-7.0, 7.0 + d), w, col);
+    }
     if over && ui.left {
         CLOSE.with(|c| c.set(true));
     }
@@ -150,12 +208,111 @@ fn window(ui: &Ui, w: f32, h: f32, title: &str) -> Rect {
 fn frame(ui: &Ui, w: f32, h: f32, title: &str) -> Rect {
     ui.rect(Rect::new(0.0, 0.0, ui.w, ui.h), Color::new(0.0, 0.0, 0.0, 0.55));
     let r = Rect::new((ui.w - w) / 2.0, (ui.h - h) / 2.0 - 20.0, w, h);
-    ui.rect(Rect::new(r.x - 6.0, r.y - 6.0, r.w + 12.0, r.h + 12.0), Color::new(0.04, 0.035, 0.03, 1.0));
-    ui.rect(r, Color::new(0.09, 0.08, 0.07, 0.98));
-    ui.border(Rect::new(r.x - 3.0, r.y - 3.0, r.w + 6.0, r.h + 6.0), Color::new(0.5, 0.4, 0.25, 1.0));
-    ui.border(Rect::new(r.x + 5.0, r.y + 5.0, r.w - 10.0, r.h - 10.0), Color::new(0.3, 0.24, 0.16, 1.0));
-    ui.centered(title, ui.w / 2.0, r.y + 34.0, 30.0, GOLD_TEXT);
+    ornate(ui, r);
+    ui.shadowed(title, ui.w / 2.0, r.y + 40.0, 30.0, GOLD_TEXT);
+    let (a, b) = (ui.width(title, 30.0) / 2.0 + 16.0, r.w / 2.0 - 40.0);
+    if b > a {
+        for side in [-1.0f32, 1.0] {
+            let cx = ui.w / 2.0;
+            ui.line(vec2(cx + side * a, r.y + 30.0), vec2(cx + side * b, r.y + 30.0), 1.5, Color::new(0.55, 0.44, 0.27, 0.8));
+            draw_poly((cx + side * a) * ui.s, (r.y + 30.0) * ui.s, 4, 4.0 * ui.s, 45.0, GOLD_TEXT);
+        }
+    }
     r
+}
+
+const BRONZE: Color = Color::new(0.55, 0.43, 0.26, 1.0);
+const BRONZE_LIT: Color = Color::new(0.82, 0.68, 0.42, 1.0);
+const IRON: Color = Color::new(0.06, 0.05, 0.04, 1.0);
+
+/// Dark carved stone: a vertical gradient with worn speckle and darker edges.
+fn stone(ui: &Ui, r: Rect) {
+    ui.grad(r, Color::new(0.1, 0.09, 0.08, 0.98), Color::new(0.045, 0.04, 0.035, 0.98));
+    let n = ((r.w * r.h) / 340.0) as u32;
+    for i in 0..n {
+        let a = crate::mesh::hash(i * 3 + 11);
+        let b = crate::mesh::hash(i * 3 + 12);
+        let c = crate::mesh::hash(i * 3 + 13);
+        let col = if i % 3 == 0 { Color::new(0.6, 0.52, 0.4, 0.05) } else { Color::new(0.0, 0.0, 0.0, 0.16) };
+        ui.rect(Rect::new(r.x + a * (r.w - 8.0), r.y + b * (r.h - 4.0), 2.0 + c * 7.0, 1.5 + c * 1.5), col);
+    }
+    // Inner shadow along the rim.
+    for (k, t) in [(0.0, 0.3), (3.0, 0.18), (7.0, 0.08)] {
+        let w = 3.0;
+        ui.rect(Rect::new(r.x + k, r.y + k, r.w - 2.0 * k, w), Color::new(0.0, 0.0, 0.0, t));
+        ui.rect(Rect::new(r.x + k, r.y + r.h - k - w, r.w - 2.0 * k, w), Color::new(0.0, 0.0, 0.0, t));
+        ui.rect(Rect::new(r.x + k, r.y + k, w, r.h - 2.0 * k), Color::new(0.0, 0.0, 0.0, t));
+        ui.rect(Rect::new(r.x + r.w - k - w, r.y + k, w, r.h - 2.0 * k), Color::new(0.0, 0.0, 0.0, t));
+    }
+}
+
+/// Curling filigree stroke: a spiral that thins toward its centre.
+fn curl(ui: &Ui, c: Vec2, r: f32, start: f32, dir: f32, col: Color) {
+    let mut prev = c + Vec2::from_angle(start) * r;
+    for i in 1..22 {
+        let t = i as f32 / 21.0;
+        let a = start + dir * t * 4.4;
+        let p = c + Vec2::from_angle(a) * r * (1.0 - t * 0.72);
+        ui.line(prev, p, 3.2 * (1.0 - t) + 1.0, col);
+        prev = p;
+    }
+}
+
+/// Wrought-metal corner piece. `sx`, `sy` point away from the frame's interior.
+fn corner(ui: &Ui, p: Vec2, sx: f32, sy: f32) {
+    let d = vec2(sx, sy);
+    let at = |x: f32, y: f32| p + vec2(x * sx, y * sy);
+    // Dark backing so the ornament reads over any scene.
+    draw_poly((p.x) * ui.s, (p.y) * ui.s, 4, 22.0 * ui.s, 45.0, IRON);
+    for (w, col) in [(7.0, IRON), (3.5, BRONZE), (1.2, BRONZE_LIT)] {
+        ui.line(at(-2.0, -2.0), at(46.0, -2.0), w, col);
+        ui.line(at(-2.0, -2.0), at(-2.0, 46.0), w, col);
+    }
+    curl(ui, at(34.0, 9.0), 9.0, if sx > 0.0 { std::f32::consts::PI } else { 0.0 }, sx * -sy, BRONZE);
+    curl(ui, at(9.0, 34.0), 9.0, if sy > 0.0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 }, sx * sy, BRONZE);
+    draw_poly(p.x * ui.s, p.y * ui.s, 4, 13.0 * ui.s, 45.0, BRONZE);
+    draw_poly(p.x * ui.s, p.y * ui.s, 4, 9.0 * ui.s, 45.0, Color::new(0.2, 0.15, 0.09, 1.0));
+    draw_circle(p.x * ui.s, p.y * ui.s, 4.0 * ui.s, Color::new(0.68, 0.16, 0.1, 1.0));
+    draw_circle((p.x - 1.2) * ui.s, (p.y - 1.2) * ui.s, 1.5 * ui.s, Color::new(1.0, 0.6, 0.5, 0.8));
+    let _ = d;
+}
+
+/// Bronze frame: an iron outer lip, a lit bronze band, an inner groove and wrought corners.
+fn ornate_border(ui: &Ui, r: Rect) {
+    let o = Rect::new(r.x - 7.0, r.y - 7.0, r.w + 14.0, r.h + 14.0);
+    ui.border(Rect::new(o.x - 2.0, o.y - 2.0, o.w + 4.0, o.h + 4.0), IRON);
+    for (k, col) in [(0.0, Color::new(0.3, 0.23, 0.14, 1.0)), (2.0, BRONZE), (4.0, Color::new(0.36, 0.28, 0.17, 1.0))] {
+        ui.border(Rect::new(o.x + k, o.y + k, o.w - 2.0 * k, o.h - 2.0 * k), col);
+    }
+    // Lit top and left edges, shadowed bottom and right.
+    ui.rect(Rect::new(o.x + 2.0, o.y + 2.0, o.w - 4.0, 1.0), Color::new(1.0, 0.85, 0.55, 0.55));
+    ui.rect(Rect::new(o.x + 2.0, o.y + 2.0, 1.0, o.h - 4.0), Color::new(1.0, 0.85, 0.55, 0.35));
+    ui.border(Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0), Color::new(0.24, 0.19, 0.12, 0.9));
+    for (x, y, sx, sy) in [(o.x, o.y, -1.0, -1.0), (o.x + o.w, o.y, 1.0, -1.0), (o.x, o.y + o.h, -1.0, 1.0), (o.x + o.w, o.y + o.h, 1.0, 1.0)] {
+        corner(ui, vec2(x, y), -sx, -sy);
+    }
+}
+
+/// Mask-like crest that crowns a window, as the horned crest above a menu.
+fn crest(ui: &Ui, c: Vec2, k: f32) {
+    let s = ui.s;
+    let pt = |x: f32, y: f32| (c + vec2(x, y) * k) * s;
+    // Horns sweeping outwards.
+    for side in [-1.0f32, 1.0] {
+        let mut prev = c + vec2(side * 10.0, 2.0) * k;
+        for i in 1..14 {
+            let t = i as f32 / 13.0;
+            let q = c + vec2(side * (10.0 + t * 40.0), 2.0 - (t * 3.0).sin() * 12.0 + t * 6.0) * k;
+            ui.line(prev, q, (6.0 * (1.0 - t) + 1.5) * k, BRONZE);
+            prev = q;
+        }
+    }
+    draw_triangle(pt(-20.0, -6.0), pt(20.0, -6.0), pt(0.0, 18.0), IRON);
+    draw_triangle(pt(-17.0, -4.0), pt(17.0, -4.0), pt(0.0, 15.0), BRONZE);
+    draw_triangle(pt(-20.0, -6.0), pt(20.0, -6.0), pt(0.0, -16.0), BRONZE_LIT);
+    draw_triangle(pt(-11.0, -2.0), pt(-3.0, -2.0), pt(-6.0, 3.0), IRON);
+    draw_triangle(pt(11.0, -2.0), pt(3.0, -2.0), pt(6.0, 3.0), IRON);
+    draw_circle(c.x * s, (c.y - 9.0 * k) * s, 3.0 * k * s, Color::new(0.75, 0.15, 0.1, 1.0));
 }
 
 fn item_lines(i: &Item) -> Vec<String> {
@@ -167,33 +324,18 @@ fn item_lines(i: &Item) -> Vec<String> {
 /// A panel docked to the left or right half of the screen, full height above the
 /// orbs, with a carved header plate, as the inventory and gem panels of an action RPG.
 fn docked(ui: &Ui, right: bool, title: &str) -> Rect {
-    let w = (ui.w * 0.36).clamp(380.0, 520.0);
-    let h = ui.h - 150.0;
-    let r = Rect::new(if right { ui.w - w - 6.0 } else { 6.0 }, 68.0, w, h);
-    let stone = Color::new(0.075, 0.07, 0.065, 0.985);
-    ui.rect(Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0), Color::new(0.02, 0.018, 0.015, 1.0));
-    ui.rect(r, stone);
-    // Faint carved texture: alternating dark bands.
-    for i in 0..((r.h / 24.0) as i32) {
-        if i % 2 == 0 {
-            ui.rect(Rect::new(r.x, r.y + i as f32 * 24.0, r.w, 24.0), Color::new(0.0, 0.0, 0.0, 0.08));
-        }
-    }
-    ui.border(Rect::new(r.x - 2.0, r.y - 2.0, r.w + 4.0, r.h + 4.0), Color::new(0.42, 0.33, 0.2, 1.0));
-    ui.border(Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0), Color::new(0.2, 0.16, 0.11, 1.0));
-    // Header plate with scrolled ends and a crest.
+    let r = if crate::touch::portrait() {
+        // One panel at a time across the screen, below the top bar.
+        let top = crate::touch::layout().top / ui.s + 40.0;
+        Rect::new(18.0, top, ui.w - 36.0, (ui.h - top - 30.0).min(640.0))
+    } else {
+        let w = (ui.w * 0.36).clamp(380.0, 520.0);
+        Rect::new(if right { ui.w - w - 16.0 } else { 16.0 }, 72.0, w, ui.h - 154.0)
+    };
+    stone(ui, r);
+    ornate_border(ui, r);
     let cx = r.x + r.w / 2.0;
-    let plate = Rect::new(cx - 120.0, r.y - 26.0, 240.0, 36.0);
-    ui.rect(plate, Color::new(0.11, 0.08, 0.06, 1.0));
-    ui.border(plate, Color::new(0.62, 0.5, 0.3, 1.0));
-    ui.border(Rect::new(plate.x + 4.0, plate.y + 4.0, plate.w - 8.0, plate.h - 8.0), Color::new(0.3, 0.23, 0.14, 1.0));
-    for x in [plate.x - 14.0, plate.x + plate.w + 14.0] {
-        draw_poly(x * ui.s, (plate.y + 18.0) * ui.s, 4, 12.0 * ui.s, 45.0, Color::new(0.42, 0.33, 0.2, 1.0));
-        draw_poly(x * ui.s, (plate.y + 18.0) * ui.s, 4, 7.0 * ui.s, 45.0, Color::new(0.11, 0.08, 0.06, 1.0));
-    }
-    draw_poly(cx * ui.s, (plate.y - 6.0) * ui.s, 6, 11.0 * ui.s, 0.0, Color::new(0.62, 0.5, 0.3, 1.0));
-    draw_circle(cx * ui.s, (plate.y - 6.0) * ui.s, 5.0 * ui.s, Color::new(0.75, 0.6, 0.25, 1.0));
-    ui.centered(&title.to_uppercase(), cx, plate.y + 25.0, 20.0, Color::new(0.93, 0.85, 0.65, 1.0));
+    title_plate(ui, cx, r.y - 26.0, title);
     close_button(ui, Rect::new(r.x, r.y - 6.0, r.w, r.h));
     r
 }
@@ -259,7 +401,7 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
     let mut tip: Option<(Item, Option<Option<Item>>)> = None;
     // Paper doll: weapon on the left, body in the middle, jewellery on the right.
     let cx = r.x + r.w / 2.0;
-    let cell = ((r.w - 28.0) / 12.0).floor();
+    let cell = ((r.w - 28.0) / 12.0).floor().min(38.0);
     let top = r.y + 30.0;
     let doll = [
         Rect::new(cx - 150.0, top + 20.0, 2.0 * cell, 4.0 * cell), // weapon
@@ -300,7 +442,7 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
         ui.border(Rect::new(b.x + 7.0, b.y + 8.0, b.w - 14.0, b.h - 14.0), Color::new(0.6, 0.6, 0.65, 0.6));
     }
     // Backpack grid, 12 by 5.
-    let gx = r.x + 14.0;
+    let gx = r.x + (r.w - 12.0 * cell) / 2.0;
     let gy = r.y + r.h - 5.0 * cell - 44.0;
     let mut equip = None;
     let mut discard = None;
@@ -419,6 +561,7 @@ pub fn gems(ui: &Ui, g: &mut Game, selected: &mut Option<usize>) {
 }
 
 pub fn passives(ui: &Ui, g: &mut Game) {
+    let ui = &ui.fit(760.0);
     let r = window(ui, 760.0, 480.0, &format!("Passive Tree  -  {} point(s)", g.player.points));
     let c = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 10.0);
     let at = |i: usize| c + vec2(TREE[i].pos.0 * 108.0, TREE[i].pos.1 * 100.0);
@@ -489,6 +632,25 @@ pub fn character(ui: &Ui, g: &Game) {
 
 pub fn help(ui: &Ui) -> bool {
     let r = frame(ui, 600.0, 486.0, "ASHEN EXILE");
+    let touch_lines = [
+        "Left thumb      move: the stick appears where you touch",
+        "Big button      attack the nearest enemy (hold)",
+        "                       nothing near: pick up loot, talk in camp",
+        "Fire / Frost / Leap   skills, aimed at the nearest enemy",
+        "Small button     dodge roll - no damage while rolling",
+        "Red / blue        life and mana flasks",
+        "Tap the ground  walk there;  tap loot to pick it up",
+        "Top bar             bag, gems, passives, map, pause",
+        "",
+        "Red shapes on the ground are about to hurt: get out.",
+        "Camp: walk up to the stash, trader or waypoint.",
+    ];
+    if crate::touch::enabled() {
+        for (i, l) in touch_lines.iter().enumerate() {
+            columns(ui, l, r.x + 36.0, r.x + 220.0, r.y + 82.0 + i as f32 * 27.0, 19.0);
+        }
+        return ui.button(Rect::new(ui.w / 2.0 - 100.0, r.y + r.h - 68.0, 200.0, 44.0), "Enter");
+    }
     let lines = [
         "WASD / LMB    move / attack (hold to repeat)",
         "Right click   Fireball",
@@ -496,17 +658,30 @@ pub fn help(ui: &Ui) -> bool {
         "E             Leap Slam to the cursor",
         "Space / MMB   Dodge roll - no damage while rolling",
         "1 / 2         Life / mana flask (kills refill)",
-        "I G P C O     Inventory, gems, passives, character, party",
-        "Tab  Map overlay    U  World map    T  Town portal",
-        "H  M  Esc     Help, mute, pause menu",
+        "I G P C O     Bag, gems, passives, hero, party",
+        "Tab / U / T    Map overlay, world map, town portal",
+        "H / M / Esc    Help, mute, pause menu",
         "",
         "Red shapes on the ground are about to hurt: get out.",
         "Camp: click the stash, trader or waypoint to use them.",
     ];
     for (i, l) in lines.iter().enumerate() {
-        ui.text(l, r.x + 44.0, r.y + 82.0 + i as f32 * 26.0, 21.0, WHITE);
+        columns(ui, l, r.x + 44.0, r.x + 210.0, r.y + 82.0 + i as f32 * 26.0, 21.0);
     }
     ui.button(Rect::new(ui.w / 2.0 - 100.0, r.y + r.h - 68.0, 200.0, 44.0), "Enter")
+}
+
+/// A help line split at its first run of spaces into a gold key and a description.
+fn columns(ui: &Ui, l: &str, x0: f32, x1: f32, y: f32, size: f32) {
+    let t = l.trim_start();
+    match t.find("  ") {
+        Some(i) if !l.starts_with(' ') => {
+            ui.text(&t[..i], x0, y, size, GOLD_TEXT);
+            ui.text(t[i..].trim(), x1, y, size, WHITE);
+        }
+        _ if l.starts_with(' ') => ui.text(t, x1, y, size, WHITE),
+        _ => ui.text(t, x0, y, size, DIM),
+    }
 }
 
 /// Returns (retry area, new character).
@@ -548,18 +723,30 @@ pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
 
 /// Ornate panel used by the front-end screens.
 fn ornate(ui: &Ui, r: Rect) {
-    ui.rect(Rect::new(r.x - 8.0, r.y - 8.0, r.w + 16.0, r.h + 16.0), Color::new(0.03, 0.025, 0.02, 0.97));
-    ui.rect(r, Color::new(0.07, 0.06, 0.05, 0.95));
-    ui.border(Rect::new(r.x - 4.0, r.y - 4.0, r.w + 8.0, r.h + 8.0), Color::new(0.55, 0.44, 0.27, 1.0));
-    ui.border(Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0), Color::new(0.28, 0.22, 0.15, 1.0));
-    // Corner studs and a crest on the top edge.
-    for (x, y) in [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)] {
-        draw_poly(x * ui.s, y * ui.s, 4, 9.0 * ui.s, 45.0, Color::new(0.62, 0.5, 0.3, 1.0));
+    ui.rect(Rect::new(r.x - 14.0, r.y - 14.0, r.w + 28.0, r.h + 28.0), Color::new(0.0, 0.0, 0.0, 0.35));
+    stone(ui, r);
+    ornate_border(ui, r);
+    crest(ui, vec2(r.x + r.w / 2.0, r.y - 12.0), 1.0);
+}
+
+/// Carved header plaque: a bronze-rimmed bar with pointed ends and the title in caps.
+fn title_plate(ui: &Ui, cx: f32, y: f32, title: &str) {
+    let t = title.to_uppercase();
+    let w = (ui.width(&t, 21.0) + 90.0).max(240.0);
+    let r = Rect::new(cx - w / 2.0, y, w, 38.0);
+    let s = ui.s;
+    for (grow, col) in [(5.0, IRON), (3.0, BRONZE), (0.0, Color::new(0.14, 0.1, 0.07, 1.0))] {
+        let (x0, x1, y0, y1) = (r.x - grow, r.x + r.w + grow, r.y - grow, r.y + r.h + grow);
+        let m = r.y + r.h / 2.0;
+        draw_rectangle(x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s, col);
+        draw_triangle(vec2(x0, y0) * s, vec2(x0, y1) * s, vec2(x0 - 18.0 - grow, m) * s, col);
+        draw_triangle(vec2(x1, y0) * s, vec2(x1, y1) * s, vec2(x1 + 18.0 + grow, m) * s, col);
     }
-    let cx = r.x + r.w / 2.0;
-    draw_poly(cx * ui.s, (r.y - 6.0) * ui.s, 4, 18.0 * ui.s, 45.0, Color::new(0.2, 0.15, 0.1, 1.0));
-    draw_poly_lines(cx * ui.s, (r.y - 6.0) * ui.s, 4, 18.0 * ui.s, 45.0, 2.0 * ui.s, Color::new(0.62, 0.5, 0.3, 1.0));
-    draw_circle(cx * ui.s, (r.y - 6.0) * ui.s, 5.0 * ui.s, Color::new(0.7, 0.15, 0.1, 1.0));
+    ui.grad(Rect::new(r.x, r.y, r.w, r.h / 2.0), Color::new(0.3, 0.22, 0.13, 1.0), Color::new(0.16, 0.11, 0.07, 1.0));
+    ui.rect(Rect::new(r.x + 6.0, r.y + 4.0, r.w - 12.0, 1.0), Color::new(1.0, 0.85, 0.55, 0.35));
+    ui.border(Rect::new(r.x + 5.0, r.y + 5.0, r.w - 10.0, r.h - 10.0), Color::new(0.4, 0.31, 0.19, 0.8));
+    crest(ui, vec2(cx, y - 8.0), 0.7);
+    ui.shadowed(&t, cx, y + 27.0, 21.0, Color::new(0.95, 0.87, 0.68, 1.0));
 }
 
 /// Black hint bar along the bottom of the front-end screens.
@@ -580,37 +767,107 @@ fn hint_bar(ui: &Ui, hints: &[(&str, &str)]) {
 
 /// Title screen. Returns true when the player asks to play.
 pub fn title(ui: &Ui, time: f32) -> bool {
-    // Darken the scene towards the edges, like a dusk vignette.
-    ui.rect(Rect::new(0.0, 0.0, ui.w, ui.h), Color::new(0.02, 0.02, 0.05, 0.55));
-    for i in 0..12 {
-        let t = i as f32 / 12.0;
-        ui.rect(Rect::new(0.0, ui.h * (0.55 + t * 0.45), ui.w, ui.h * 0.05), Color::new(0.0, 0.0, 0.0, 0.08));
-    }
-    let cx = ui.w / 2.0;
-    let cy = ui.h * 0.3;
-    // Crest: a red shield behind the name, with flanking wings of bars.
     let s = ui.s;
-    draw_poly(cx * s, (cy + 4.0) * s, 6, 108.0 * s, 0.0, Color::new(0.08, 0.06, 0.05, 0.95));
-    draw_poly(cx * s, (cy + 4.0) * s, 6, 96.0 * s, 0.0, Color::new(0.42, 0.06, 0.05, 0.95));
-    draw_poly_lines(cx * s, (cy + 4.0) * s, 6, 108.0 * s, 0.0, 3.0 * s, Color::new(0.66, 0.56, 0.4, 1.0));
-    for side in [-1.0f32, 1.0] {
-        for k in 0..5 {
-            let k = k as f32;
-            let x0 = cx + side * (112.0 + k * 22.0);
-            let len = 70.0 - k * 10.0;
-            draw_line(x0 * s, (cy - 30.0 + k * 4.0) * s, (x0 + side * 18.0) * s, (cy - 30.0 + len) * s, 5.0 * s, Color::new(0.6, 0.55, 0.48, 0.9));
+    let (w, h) = (ui.w, ui.h);
+    // Dusk sky over the far rim: deep blue overhead, a smouldering band at the horizon.
+    let sky = h * 0.42;
+    ui.grad(Rect::new(0.0, 0.0, w, sky * 0.55), Color::new(0.03, 0.04, 0.09, 1.0), Color::new(0.1, 0.07, 0.13, 0.97));
+    ui.grad(Rect::new(0.0, sky * 0.55, w, sky * 0.3), Color::new(0.1, 0.07, 0.13, 0.97), Color::new(0.55, 0.2, 0.08, 0.75));
+    ui.grad(Rect::new(0.0, sky * 0.85, w, sky * 0.25), Color::new(0.55, 0.2, 0.08, 0.75), Color::new(0.2, 0.06, 0.03, 0.0));
+    // Ground darkens toward the bottom, leaving the camp fire as the light.
+    ui.grad(Rect::new(0.0, h * 0.55, w, h * 0.45), Color::new(0.0, 0.0, 0.0, 0.0), Color::new(0.0, 0.0, 0.0, 0.75));
+    // Falling ash and rising embers.
+    for i in 0..90 {
+        let a = crate::mesh::hash(i * 3 + 101);
+        let b = crate::mesh::hash(i * 3 + 102);
+        let ember = i % 5 == 0;
+        let speed = if ember { -24.0 - b * 30.0 } else { 14.0 + b * 22.0 };
+        let y = (b * h + time * speed).rem_euclid(h);
+        let x = a * w + (time * 0.7 + i as f32).sin() * 18.0;
+        if ember {
+            let f = 0.5 + 0.5 * (time * 4.0 + i as f32).sin();
+            draw_circle(x * s, y * s, (1.2 + f) * s, Color::new(1.0, 0.55, 0.2, 0.5 + f * 0.4));
+        } else {
+            ui.rect(Rect::new(x, y, 2.0 + a * 2.0, 2.0), Color::new(0.75, 0.72, 0.7, 0.35));
         }
     }
-    let glow = 0.85 + 0.15 * (time * 1.7).sin();
-    ui.centered("ASHEN", cx, cy - 8.0, 52.0, Color::new(0.9 * glow, 0.86 * glow, 0.78 * glow, 1.0));
-    ui.centered("EXILE", cx, cy + 50.0, 64.0, Color::new(0.92, 0.88, 0.8, 1.0));
-    ui.centered("an online action role-playing game", cx, cy + 150.0, 20.0, GOLD_TEXT);
-    ui.text("By playing, you agree to have fun.", ui.w - 330.0, 90.0, 16.0, GOLD_TEXT);
-    ui.text("Ashen Exile 0.2", ui.w - 150.0, ui.h - 16.0, 16.0, DIM);
-    let pulse = 0.6 + 0.4 * (time * 2.5).sin().abs();
-    ui.centered("Click to play", cx, ui.h * 0.72, 26.0, Color::new(1.0, 1.0, 1.0, pulse));
-    hint_bar(ui, &[("Enter", "Press to Play"), ("H", "Controls")]);
+    let cx = w / 2.0;
+    let cy = h * if crate::touch::portrait() { 0.25 } else { 0.27 };
+    emblem(ui, vec2(cx, cy), time);
+    ui.shadowed("AN ACTION ROLE-PLAYING GAME", cx, cy + 172.0, 18.0, Color::new(0.9, 0.76, 0.5, 0.95));
+    let touch = crate::touch::enabled();
+    let pulse = 0.55 + 0.45 * (time * 2.2).sin().abs();
+    let prompt = if touch { "TAP TO PLAY" } else { "PRESS ENTER TO PLAY" };
+    ui.shadowed(prompt, cx, h * 0.86, 26.0, Color::new(0.95, 0.9, 0.8, pulse));
+    ui.text("Ashen Exile 0.3", w - 150.0, h - 16.0, 16.0, DIM);
+    if !touch {
+        hint_bar(ui, &[("Enter", "Press to Play"), ("H", "Controls")]);
+    }
     ui.left || is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space)
+}
+
+/// The game's crest: a crimson shield in a wrought frame, spread wings of blades and
+/// the name across it in chiselled capitals.
+fn emblem(ui: &Ui, c: Vec2, time: f32) {
+    let s = ui.s;
+    let at = |x: f32, y: f32| (c + vec2(x, y)) * s;
+    // Wings: fans of tapered blades either side.
+    for side in [-1.0f32, 1.0] {
+        for k in 0..7 {
+            let t = k as f32 / 6.0;
+            let a = (-0.55 + t * 1.05) * side;
+            let root = vec2(side * 70.0, -10.0 + t * 30.0);
+            let len = 190.0 - t * 85.0;
+            let dir = vec2(side * a.cos().abs(), -a.sin() * side) ;
+            let dir = vec2(dir.x, dir.y - 0.25).normalize();
+            let tip = root + dir * len;
+            let n = vec2(-dir.y, dir.x) * (15.0 - t * 5.0);
+            for (grow, col) in [(3.0, IRON), (0.0, Color::new(0.62 - t * 0.2, 0.58 - t * 0.2, 0.54 - t * 0.2, 1.0))] {
+                let g = n.normalize() * grow;
+                draw_triangle(at(root.x + n.x + g.x, root.y + n.y + g.y), at(root.x - n.x - g.x, root.y - n.y - g.y), at(tip.x + dir.x * grow, tip.y + dir.y * grow), col);
+            }
+            draw_line(at(root.x, root.y).x, at(root.x, root.y).y, at(tip.x, tip.y).x, at(tip.x, tip.y).y, 1.2 * s, Color::new(0.95, 0.9, 0.8, 0.5));
+        }
+    }
+    // Shield: pointed at the bottom, iron rim, bronze band, crimson field.
+    let shield = |grow: f32| -> Vec<Vec2> {
+        let (hw, top, mid, bot) = (88.0 + grow, -96.0 - grow, 30.0, 128.0 + grow * 1.6);
+        vec![vec2(-hw, top), vec2(hw, top), vec2(hw, mid), vec2(0.0, bot), vec2(-hw, mid)]
+    };
+    for (grow, col) in [(12.0, IRON), (8.0, BRONZE), (4.0, Color::new(0.2, 0.15, 0.1, 1.0)), (0.0, Color::new(0.4, 0.05, 0.05, 1.0))] {
+        let p = shield(grow);
+        let o = vec2(0.0, 0.0);
+        for i in 1..p.len() - 1 {
+            draw_triangle(at(p[0].x + o.x, p[0].y), at(p[i].x, p[i].y), at(p[i + 1].x, p[i + 1].y), col);
+        }
+    }
+    // Darker lower field and a glow behind the letters.
+    let p = shield(0.0);
+    draw_triangle(at(p[4].x, p[4].y), at(p[2].x, p[2].y), at(p[3].x, p[3].y), Color::new(0.25, 0.02, 0.03, 1.0));
+    let glow = 0.75 + 0.25 * (time * 1.5).sin();
+    for i in (1..=6).rev() {
+        draw_circle(c.x * s, (c.y + 10.0) * s, (14.0 * i as f32) * s, Color::new(0.9, 0.3, 0.1, 0.03 * glow));
+    }
+    // Spikes on the crown of the shield.
+    for k in -2..=2 {
+        let x = k as f32 * 36.0;
+        let hgt = if k == 0 { 46.0 } else { 26.0 - (k as f32).abs() * 4.0 };
+        draw_triangle(at(x - 10.0, -100.0), at(x + 10.0, -100.0), at(x, -100.0 - hgt), IRON);
+        draw_triangle(at(x - 6.0, -102.0), at(x + 6.0, -102.0), at(x, -96.0 - hgt), BRONZE);
+    }
+    draw_circle(c.x * s, (c.y - 112.0) * s, 7.0 * s, Color::new(0.8, 0.2, 0.12, 1.0));
+    // Name.
+    let carve = |t: &str, y: f32, size: f32| {
+        let tw = ui.width(t, size);
+        let x = c.x - tw / 2.0;
+        for (dx, dy) in [(-2.0, 0.0), (2.0, 0.0), (0.0, -2.0), (0.0, 3.0), (2.0, 3.0), (-2.0, 3.0)] {
+            ui.text(t, x + dx, y + dy, size, Color::new(0.05, 0.02, 0.01, 0.95));
+        }
+        ui.text(t, x, y, size, Color::new(0.9 * glow + 0.1, 0.82, 0.66, 1.0));
+        ui.text(t, x, y - 1.0, size, Color::new(1.0, 0.95, 0.82, 0.35));
+    };
+    carve("ASHEN", c.y - 18.0, 50.0);
+    carve("EXILE", c.y + 46.0, 76.0);
 }
 
 pub enum SelectChoice {
@@ -624,22 +881,14 @@ pub enum SelectChoice {
 /// `chosen` is the highlighted row; `confirm` is set while a delete waits for a second press.
 pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, confirm: bool) -> Option<SelectChoice> {
     // Sky gradient at the top and dark ground at the bottom frame the 3D hero.
-    let r = Rect::new(60.0, 130.0, 400.0, ui.h - 230.0);
+    let r = if crate::touch::portrait() {
+        // Hero on top, list below it.
+        let top = ui.h * 0.52;
+        Rect::new(24.0, top, ui.w - 48.0, ui.h - top - 96.0)
+    } else {
+        Rect::new(60.0, 130.0, 400.0, ui.h - 230.0)
+    };
     ornate(ui, r);
-    // Gothic crest above the frame.
-    let cx = r.x + r.w / 2.0;
-    let iron = Color::new(0.33, 0.3, 0.28, 1.0);
-    for i in 0..9 {
-        let t = i as f32 / 8.0;
-        let x = r.x + 30.0 + t * (r.w - 60.0);
-        let h = 18.0 + (1.0 - (t - 0.5).abs() * 2.0) * 34.0;
-        draw_line(x * ui.s, r.y * ui.s, (x + (0.5 - t) * 20.0) * ui.s, (r.y - h) * ui.s, 3.0 * ui.s, iron);
-    }
-    draw_poly(cx * ui.s, (r.y - 48.0) * ui.s, 8, 22.0 * ui.s, 22.5, iron);
-    draw_poly(cx * ui.s, (r.y - 48.0) * ui.s, 8, 15.0 * ui.s, 22.5, Color::new(0.08, 0.07, 0.07, 1.0));
-    draw_line((cx - 10.0) * ui.s, (r.y - 48.0) * ui.s, (cx + 10.0) * ui.s, (r.y - 48.0) * ui.s, 3.0 * ui.s, iron);
-    draw_line(cx * ui.s, (r.y - 58.0) * ui.s, cx * ui.s, (r.y - 38.0) * ui.s, 3.0 * ui.s, iron);
-
     ui.text("Filter Characters:", r.x + 16.0, r.y + 32.0, 17.0, DIM);
     let filter = Rect::new(r.x + 160.0, r.y + 14.0, r.w - 214.0, 26.0);
     ui.rect(filter, Color::new(0.0, 0.0, 0.0, 0.85));
@@ -679,7 +928,9 @@ pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, conf
         }
         let picked = *chosen == i;
         ui.rect(row, Color::new(0.0, 0.0, 0.0, 0.6));
-        if picked {
+        if picked && r.x < 50.0 {
+            ui.border(row, Color::new(0.95, 0.88, 0.45, 1.0));
+        } else if picked {
             ui.border(row, Color::new(0.95, 0.88, 0.45, 1.0));
             // Arrow marker outside the frame, pointing at the chosen hero.
             let ay = row.y + row.h / 2.0;
@@ -719,7 +970,17 @@ pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, conf
         ui.centered("This cannot be undone.", c.x + c.w / 2.0, c.y + 68.0, 18.0, DIM);
         ui.centered("Press Delete again to confirm, Esc to cancel", c.x + c.w / 2.0, c.y + 104.0, 17.0, GOLD_TEXT);
     }
-    hint_bar(ui, &[("Enter", "Select Character"), ("Del", "Delete Character"), ("Esc", "Log Out"), ("N", "Create Character")]);
+    if crate::touch::enabled() {
+        // Touch: a play button under the list and a back button in the corner.
+        if !heroes.is_empty() && ui.button(Rect::new(ui.w / 2.0 - 110.0, ui.h - 66.0, 220.0, 44.0), "Play") {
+            out = Some(SelectChoice::Play);
+        }
+        if ui.button(Rect::new(16.0, 16.0, 90.0, 34.0), "Back") {
+            out = Some(SelectChoice::Back);
+        }
+    } else {
+        hint_bar(ui, &[("Enter", "Select Character"), ("Del", "Delete Character"), ("Esc", "Log Out"), ("N", "Create Character")]);
+    }
     if is_key_pressed(KeyCode::Up) { *chosen = chosen.saturating_sub(1); }
     if is_key_pressed(KeyCode::Down) { *chosen = (*chosen + 1).min(heroes.len().saturating_sub(1)); }
     if is_key_pressed(KeyCode::Enter) { out = Some(SelectChoice::Play); }
@@ -845,6 +1106,7 @@ fn show_tip(ui: &Ui, tip: Option<Item>) {
 }
 
 pub fn stash(ui: &Ui, g: &mut Game) {
+    let ui = &ui.fit(820.0);
     let r = window(ui, 820.0, 540.0, "Stash");
     let mut tip = None;
     let none = |_: &Item| None;
@@ -866,6 +1128,7 @@ pub fn stash(ui: &Ui, g: &mut Game) {
 }
 
 pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
+    let ui = &ui.fit(820.0);
     let r = window(ui, 820.0, 540.0, if smith { "Brannoc, the Weaponsmith" } else { "Orla, the Trader" });
     let mut tip = None;
     ui.text(&format!("Gold: {}", g.gold), r.x + r.w - 160.0, r.y + 34.0, 20.0, GOLD_TEXT);
@@ -921,7 +1184,7 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
     for i in 0..40 {
         let p = at((hash(seed + i * 7), hash(seed + i * 7 + 1)));
         let rad = 20.0 + hash(seed + i * 7 + 2) * 70.0;
-        draw_circle(p.x * s, p.y * s, rad * s, Color::new(0.38, 0.29, 0.18, 0.18));
+        draw_circle(p.x * s, p.y * s, rad * s, Color::new(0.24, 0.17, 0.09, 0.14));
     }
     // A lake and a river winding across.
     let lake = at((0.5 + hash(seed + 3) * 0.2 - 0.1, 0.82));

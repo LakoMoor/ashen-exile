@@ -79,11 +79,17 @@ impl View {
         let shake = vec3((time * 71.0).sin(), (time * 93.0).cos(), 0.0) * g.shake * 0.35;
         let focus = p3(camera, 0.6);
         let aspect = screen_width() / screen_height();
-        let top = VIEW_HEIGHT / 2.0;
+        // Tall screens keep about 14 units across, so the hero is not lost in a sliver.
+        let top = (VIEW_HEIGHT / 2.0).max(7.0 / aspect);
+        // On a phone the controls cover the bottom, so the hero sits a little higher.
+        let lift = if aspect < 0.95 { top * 0.12 } else { 0.0 };
+        let right = vec3(1.0, 0.0, -1.0).normalize();
+        let up = view_dir().cross(right);
+        let focus = focus - up * lift;
         let eye = focus + shake + view_dir() * 40.0;
         let matrix = Mat4::orthographic_rh_gl(-top * aspect, top * aspect, -top, top, 1.0, 90.0)
             * Mat4::look_at_rh(eye, focus + shake, Vec3::Y);
-        View { focus, matrix, zoom: (screen_height() / 720.0).clamp(0.55, 2.0) }
+        View { focus, matrix, zoom: (screen_height() / 720.0).min(screen_width() / 600.0).clamp(0.55, 2.0) }
     }
 
     /// Close camera on the hero for the character select screen, with the hero
@@ -92,11 +98,30 @@ impl View {
         let aspect = screen_width() / screen_height();
         let top = 2.9;
         let right = vec3(1.0, 0.0, -1.0).normalize();
-        let focus = p3(g.player.pos, 1.05) - right * (top * aspect * 0.28);
+        let up = vec3(1.0, 0.55, 1.0).normalize().cross(right);
+        let focus = if aspect < 0.95 {
+            // Portrait: the hero stands in the upper half, above the list.
+            p3(g.player.pos, 1.05) - up * top * 1.1
+        } else {
+            p3(g.player.pos, 1.05) - right * (top * aspect * 0.28)
+        };
+        let top = if aspect < 0.95 { top * 1.6 } else { top };
         // Lower, more cinematic angle than the play camera.
         let dir = vec3(1.0, 0.55, 1.0).normalize();
         let matrix = Mat4::orthographic_rh_gl(-top * aspect, top * aspect, -top, top, 1.0, 90.0)
             * Mat4::look_at_rh(focus + dir * 40.0, focus, Vec3::Y);
+        View { focus, matrix, zoom: 1.0 }
+    }
+
+    /// Slow, low sweep over the camp for the title screen.
+    pub fn title(time: f32) -> View {
+        let aspect = screen_width() / screen_height();
+        let top = if aspect < 1.0 { 9.0 } else { 5.8 };
+        let a = 0.6 + (time * 0.04).sin() * 0.35;
+        let focus = vec3(18.0, 3.6, 18.5);
+        let dir = vec3(a.cos(), 0.34, a.sin()).normalize();
+        let matrix = Mat4::orthographic_rh_gl(-top * aspect, top * aspect, -top, top, 1.0, 120.0)
+            * Mat4::look_at_rh(focus + dir * 50.0, focus, Vec3::Y);
         View { focus, matrix, zoom: 1.0 }
     }
 
@@ -141,11 +166,15 @@ struct Terrain {
     key: (u32, u32),
     flat: Vec<Mesh>,
     solid: Vec<(Vec2, Vec<Mesh>)>,
+    /// Brazier flames: light sources.
+    fires: Vec<Vec3>,
+    /// Where mist banks gather along the edge.
+    mist: Vec<Vec2>,
 }
 
-fn ground_height(x: f32, z: f32) -> f32 {
+fn ground_height(level: &crate::level::Level, x: f32, z: f32) -> f32 {
     // Flat where the game is played, falling away into cliffs outside.
-    let out = vec2(x, z).distance(Vec2::splat(ARENA / 2.0)) - (RADIUS + 1.5);
+    let out = level.dist(vec2(x, z)) - 1.5;
     if out <= 0.0 {
         0.0
     } else {
@@ -154,80 +183,85 @@ fn ground_height(x: f32, z: f32) -> f32 {
 }
 
 fn build_terrain(key: (u32, u32)) -> Terrain {
+    use crate::level::{Level, Prop};
+    let level = Level::new(key.0, key.1);
+    let bounds = level.bounds();
     let mut floor = Builder::default();
-    const PAD: i32 = 12;
-    let n = ARENA as i32;
-    let middle = Vec2::splat(ARENA / 2.0);
+    let (x0, z0) = ((bounds.x - 12.0).floor() as i32, (bounds.y - 12.0).floor() as i32);
+    let (x1, z1) = ((bounds.x + bounds.w + 12.0).ceil() as i32, (bounds.y + bounds.h + 12.0).ceil() as i32);
     let sand = rgb(126, 117, 103);
-    for x in -6..n + 6 {
-        for z in -6..n + 6 {
-            let from = vec2(x as f32 + 0.5, z as f32 + 0.5).distance(middle);
-            if from > RADIUS + 10.0 {
+    for x in x0..x1 {
+        for z in z0..z1 {
+            let d = level.dist(vec2(x as f32 + 0.5, z as f32 + 0.5));
+            if d > 10.0 {
                 continue;
             }
             let p = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(dx, dz)| {
                 let (px, pz) = ((x + dx) as f32, (z + dz) as f32);
-                vec3(px, ground_height(px, pz) - 0.01, pz)
+                vec3(px, ground_height(&level, px, pz) - 0.01, pz)
             });
             let mut normal = (p[3] - p[0]).cross(p[1] - p[0]).normalize_or_zero();
             if normal.y < 0.0 {
                 normal = -normal;
             }
-            let outside = from > RADIUS + 1.0;
-            let color = if outside { rgb(120, 116, 104) } else { sand };
+            let outside = d > 1.0;
+            // Alpha carries how close the edge is; the shader turns it into dry scrub.
+            let rim = (1.0 + d / 6.0).clamp(0.0, 1.0);
+            let color = if outside { rgb(120, 116, 104) } else { Color::new(sand.r, sand.g, sand.b, 1.0 - rim) };
             floor.quad(p, [Vec2::ZERO; 4], normal, color, if outside { ROCK } else { GROUND });
         }
     }
-    let (lo, hi) = (-(PAD as f32) - 10.0, ARENA + PAD as f32 + 10.0);
+    let (lo, hi) = (vec2(x0 as f32 - 30.0, z0 as f32 - 30.0), vec2(x1 as f32 + 30.0, z1 as f32 + 30.0));
     floor.quad(
-        [vec3(lo, -3.2, lo), vec3(hi, -3.2, lo), vec3(hi, -3.2, hi), vec3(lo, -3.2, hi)],
+        [vec3(lo.x, -3.2, lo.y), vec3(hi.x, -3.2, lo.y), vec3(hi.x, -3.2, hi.y), vec3(lo.x, -3.2, hi.y)],
         [Vec2::ZERO; 4],
         Vec3::Y,
-        rgb(34, 104, 92),
+        rgb(26, 80, 74),
         WATER,
     );
 
     // Solid scenery in square chunks so that distant ones can be skipped.
     const CELL: f32 = 8.0;
-    let cells = ((ARENA + 2.0 * PAD as f32) / CELL).ceil() as i32;
+    let origin = vec2(x0 as f32, z0 as f32);
+    let (ci, cj) = ((((x1 - x0) as f32) / CELL).ceil() as i32, (((z1 - z0) as f32) / CELL).ceil() as i32);
     let mut chunks: Vec<(Vec2, Builder)> = vec![];
-    for i in 0..cells {
-        for j in 0..cells {
-            let c = vec2(i as f32 + 0.5, j as f32 + 0.5) * CELL - Vec2::splat(PAD as f32);
+    for i in 0..ci {
+        for j in 0..cj {
+            let c = origin + vec2(i as f32 + 0.5, j as f32 + 0.5) * CELL;
             chunks.push((c, Builder::default()));
         }
     }
     let at = |p: Vec2| {
-        let i = (((p.x + PAD as f32) / CELL) as i32).clamp(0, cells - 1);
-        let j = (((p.y + PAD as f32) / CELL) as i32).clamp(0, cells - 1);
-        (i * cells + j) as usize
+        let i = (((p.x - origin.x) / CELL) as i32).clamp(0, ci - 1);
+        let j = (((p.y - origin.y) / CELL) as i32).clamp(0, cj - 1);
+        (i * cj + j) as usize
     };
     let seed = key.1;
     let r = |k: u32| hash(seed.wrapping_add(k));
     let stone = [rgb(172, 168, 156), rgb(146, 141, 130), rgb(190, 183, 168), rgb(122, 117, 108)];
-    let on_circle = |a: f32, d: f32| middle + Vec2::from_angle(a) * d;
     // Strata lean the same way, like a real outcrop.
     let lean = |k: u32| {
         Quat::from_rotation_z(-0.45 + r(k) * 0.3) * Quat::from_rotation_x(0.3 + r(k + 1) * 0.35)
     };
 
-    // Crags around the arena.
+    // Crags along both sides of the path.
     let mut k = 0;
-    let mut x = -10.0;
-    while x < ARENA + 10.0 {
-        let mut z = -10.0;
-        while z < ARENA + 10.0 {
+    let mut x = x0 as f32;
+    while x < x1 as f32 {
+        let mut z = z0 as f32;
+        while z < z1 as f32 {
             k += 17;
             let p = vec2(x + r(k) * 1.2 - 0.6, z + r(k + 1) * 1.2 - 0.6);
-            let out = p.distance(middle) - RADIUS;
+            let out = level.dist(p);
             // A ragged coastline with the sea beyond it.
-            let coast = 6.5 + (p.y - p.x) * 0.06 + r(k + 8) * 2.5;
+            let coast = 6.5 + r(k + 8) * 2.5;
             if out > 1.5 && out < coast {
                 let s = 0.45 + r(k + 2) * 0.8;
-                // Rocks on the near side stay low so they do not wall off the view.
-                let near = p.x + p.y > ARENA;
-                let tall = s * if near { 0.6 } else { 0.8 + r(k + 3) * 0.7 };
-                let y = ground_height(p.x, p.y) + tall * 0.2;
+                // Rocks between the camera and the path stay low so they do not wall off the view.
+                let (q, _, _) = level.nearest(p);
+                let near = (p - q).dot(vec2(1.0, 1.0)) > 0.0;
+                let tall = s * if near { 0.55 } else { 0.9 + r(k + 3) * 0.9 };
+                let y = ground_height(&level, p.x, p.y) + tall * 0.2;
                 let b = &mut chunks[at(p)].1;
                 b.tilt = lean(k + 4);
                 b.blob(p3(p, y), vec3(s * 1.25, tall, s * 0.7), 0.4, seed + k, stone[k as usize % 4], ROCK);
@@ -241,7 +275,7 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
                 if out > 3.0 && r(k + 12) < 0.35 {
                     let big = s * 2.1;
                     b.tilt = lean(k + 13);
-                    b.blob(p3(p + vec2(0.4, 0.3), y - 0.2), vec3(big * 1.1, big * 0.75, big * 0.8), 0.35, seed + k + 21, stone[(k as usize + 2) % 4], ROCK);
+                    b.blob(p3(p + vec2(0.4, 0.3), y - 0.2), vec3(big * 1.1, big * if near { 0.5 } else { 0.85 }, big * 0.8), 0.35, seed + k + 21, stone[(k as usize + 2) % 4], ROCK);
                 }
                 if r(k + 5) < 0.55 {
                     let q = p + vec2(r(k + 6) - 0.5, r(k + 7) - 0.5) * 1.5;
@@ -255,43 +289,121 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
         x += 1.15;
     }
 
-    // The fence of broken remains and black cauldrons around the arena.
+    // A fence of broken remains and black cauldrons along the edge.
     let iron = rgb(40, 34, 34);
     let bone = rgb(152, 140, 118);
-    for i in 0..430u32 {
-        let k = 40_000 + i * 11;
-        let a = i as f32 / 430.0 * std::f32::consts::TAU;
-        let p = on_circle(a, RADIUS + 0.15 + r(k) * 0.55);
-        let d = Vec2::from_angle(a + 1.57 + (r(k + 1) - 0.5) * 2.4) * (0.15 + r(k + 2) * 0.3);
-        let b = &mut chunks[at(p)].1;
-        let color = if i % 3 == 0 { rgb(86, 78, 68) } else { bone };
-        b.limb(p3(p - d, 0.06), p3(p + d, 0.08 + r(k + 3) * 0.45), 0.11, 0.05, 5, color, PLAIN);
-    }
-    for i in 0..84u32 {
-        let k = 60_000 + i * 13;
-        // Gaps and doubles make the ring look dropped rather than placed.
-        if r(k) < 0.18 {
-            continue;
+    let mut i = 0u32;
+    for run in level.edge(0.26, 0.2) {
+        for w in run.windows(2) {
+            i += 1;
+            let k = 40_000 + i * 11;
+            let p = w[0] + (w[1] - w[0]) * r(k);
+            let along = (w[1] - w[0]).normalize_or_zero();
+            let d = Vec2::from_angle(along.to_angle() + (r(k + 1) - 0.5) * 2.4) * (0.15 + r(k + 2) * 0.3);
+            let b = &mut chunks[at(p)].1;
+            let color = if i % 3 == 0 { rgb(86, 78, 68) } else { bone };
+            b.limb(p3(p - d, 0.06), p3(p + d, 0.08 + r(k + 3) * 0.45), 0.11, 0.05, 5, color, PLAIN);
         }
-        let p = on_circle(i as f32 / 84.0 * std::f32::consts::TAU, RADIUS + 1.0 + r(k + 1) * 0.5);
-        let s = 0.42 + r(k + 2) * 0.16;
+    }
+    let mut mist = vec![];
+    let mut i = 0u32;
+    for run in level.edge(1.35, 1.1) {
+        for &p in &run {
+            i += 1;
+            let k = 60_000 + i * 13;
+            if i % 5 == 0 {
+                mist.push(p);
+            }
+            // Gaps and doubles make the ring look dropped rather than placed.
+            if r(k) < 0.25 {
+                continue;
+            }
+            let s = 0.42 + r(k + 2) * 0.16;
+            let b = &mut chunks[at(p)].1;
+            b.blob(p3(p, s * 0.85), vec3(s, s, s), 0.04, k, iron, PLAIN);
+            b.limb(p3(p, s * 1.6), p3(p, s * 1.95), s * 0.55, s * 0.68, 9, iron, PLAIN);
+            b.limb(p3(p, s * 1.96), p3(p, s * 1.98), s * 0.46, s * 0.46, 9, rgb(12, 9, 10), PLAIN);
+            if i % 3 == 0 {
+                let top = p3(p, s * 2.02);
+                let orange = rgb(214, 128, 40);
+                b.limb(top + vec3(-0.18, 0.0, 0.0), top + vec3(0.18, 0.0, 0.0), 0.028, 0.028, 4, orange, GLOW);
+                b.limb(top, top + vec3(0.0, 0.0, 0.2), 0.028, 0.028, 4, orange, GLOW);
+            }
+        }
+    }
+
+    // Trees, ruins, graves and braziers along the way.
+    let mut fires = vec![];
+    for (n, (p, kind, sz)) in level.props(seed).into_iter().enumerate() {
+        let k = 80_000 + n as u32 * 29;
         let b = &mut chunks[at(p)].1;
-        b.blob(p3(p, s * 0.85), vec3(s, s, s), 0.04, k, iron, PLAIN);
-        b.limb(p3(p, s * 1.6), p3(p, s * 1.95), s * 0.55, s * 0.68, 9, iron, PLAIN);
-        b.limb(p3(p, s * 1.96), p3(p, s * 1.98), s * 0.46, s * 0.46, 9, rgb(12, 9, 10), PLAIN);
-        if i % 3 == 0 {
-            let top = p3(p, s * 2.02);
-            let orange = rgb(214, 128, 40);
-            b.limb(top + vec3(-0.18, 0.0, 0.0), top + vec3(0.18, 0.0, 0.0), 0.028, 0.028, 4, orange, GLOW);
-            b.limb(top, top + vec3(0.0, 0.0, 0.2), 0.028, 0.028, 4, orange, GLOW);
+        let c = p3(p, 0.0);
+        match kind {
+            Prop::Tree => {
+                let bark = rgb(52, 44, 38);
+                let top = c + vec3(r(k) - 0.5, 2.6 * sz, r(k + 1) - 0.5) * vec3(0.6, 1.0, 0.6);
+                b.limb(c, top, 0.24 * sz, 0.08 * sz, 6, bark, PLAIN);
+                // Roots splayed on the ground.
+                for j in 0..4 {
+                    let d = Vec2::from_angle(j as f32 * 1.57 + r(k + j) ) * 0.7 * sz;
+                    b.limb(c + vec3(0.0, 0.25, 0.0), p3(p + d, 0.0), 0.12 * sz, 0.03, 4, bark, PLAIN);
+                }
+                // Bare, crooked branches.
+                for j in 0..6 {
+                    let h = 0.45 + j as f32 * 0.09;
+                    let from = c.lerp(top, h);
+                    let a = r(k + 10 + j) * std::f32::consts::TAU;
+                    let len = (1.4 - h) * 1.6 * sz;
+                    let mid = from + vec3(a.cos() * len * 0.55, len * 0.35, a.sin() * len * 0.55);
+                    let tip = mid + vec3(a.cos() * len * 0.5 + (r(k + 20 + j) - 0.5) * 0.6, len * 0.45, a.sin() * len * 0.5);
+                    b.limb(from, mid, 0.07 * sz, 0.04 * sz, 4, bark, PLAIN);
+                    b.limb(mid, tip, 0.04 * sz, 0.0, 3, bark, PLAIN);
+                }
+            }
+            Prop::Pillar => {
+                let marble = rgb(150, 144, 132);
+                let h = (1.2 + r(k) * 2.2) * sz;
+                b.limb(c, c + vec3(0.0, 0.25, 0.0), 0.62 * sz, 0.6 * sz, 4, rgb(120, 114, 104), ROCK);
+                b.limb(c + vec3(0.0, 0.25, 0.0), c + vec3(0.0, h, 0.0), 0.4 * sz, 0.36 * sz, 8, marble, ROCK);
+                // Fallen drum beside it.
+                let fall = p + Vec2::from_angle(r(k + 2) * 6.28) * 1.1 * sz;
+                let dir = Vec2::from_angle(r(k + 3) * 6.28) * 0.45 * sz;
+                b.limb(p3(fall - dir, 0.33 * sz), p3(fall + dir, 0.33 * sz), 0.34 * sz, 0.34 * sz, 8, marble, ROCK);
+            }
+            Prop::Grave => {
+                let tilt = vec3(r(k) - 0.5, 0.0, r(k + 1) - 0.5) * 0.5;
+                b.blob(c + vec3(0.0, 0.45, 0.0) * sz + tilt * 0.4, vec3(0.32, 0.5, 0.1) * sz, 0.12, k, rgb(110, 106, 98), ROCK);
+                b.blob(c + vec3(0.0, 0.04, 0.5) * sz, vec3(0.32, 0.06, 0.55) * sz, 0.3, k + 1, rgb(84, 70, 52), GROUND);
+            }
+            Prop::Brazier => {
+                let iron = rgb(46, 40, 38);
+                for j in 0..3 {
+                    let d = Vec2::from_angle(j as f32 * 2.09) * 0.35 * sz;
+                    b.limb(p3(p + d, 0.0), c + vec3(0.0, 0.85 * sz, 0.0), 0.05 * sz, 0.04 * sz, 4, iron, PLAIN);
+                }
+                let bowl = c + vec3(0.0, 0.95 * sz, 0.0);
+                b.limb(bowl - vec3(0.0, 0.15 * sz, 0.0), bowl + vec3(0.0, 0.1 * sz, 0.0), 0.22 * sz, 0.42 * sz, 9, iron, PLAIN);
+                b.blob(bowl + vec3(0.0, 0.08 * sz, 0.0), vec3(0.34, 0.1, 0.34) * sz, 0.3, k, rgb(255, 120, 40), GLOW);
+                fires.push(bowl + vec3(0.0, 0.3 * sz, 0.0));
+            }
         }
     }
 
     // Loose stones and dry grass inside.
-    for i in 0..900u32 {
-        let k = 100_000 + i * 7;
-        let p = on_circle(r(k) * 6.283, r(k + 1).sqrt() * RADIUS);
-        let rim = p.distance(middle) / RADIUS;
+    let area = level.length() * 12.0;
+    let mut placed = 0;
+    let mut tries = 0u32;
+    while placed < area as u32 && tries < area as u32 * 8 {
+        tries += 1;
+        let k = 100_000 + tries * 7;
+        let p = vec2(bounds.x + r(k) * bounds.w, bounds.y + r(k + 1) * bounds.h);
+        let d = level.dist(p);
+        if d > -0.2 {
+            continue;
+        }
+        placed += 1;
+        let i = placed;
+        let rim = (1.0 + d / 8.0).clamp(0.0, 1.0);
         let b = &mut chunks[at(p)].1;
         if i % 9 == 1 && rim > 0.6 {
             // Low moss patches toward the edge.
@@ -313,6 +425,8 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
         key,
         flat: floor.finish(),
         solid: chunks.into_iter().map(|(c, b)| (c, b.finish())).collect(),
+        fires,
+        mist,
     }
 }
 
@@ -568,15 +682,14 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
 }
 
 /// Drifting dust and embers around the hero.
-fn atmosphere(f: &mut Frame, g: &Game, time: f32, right: Vec3, up: Vec3) {
+fn atmosphere(f: &mut Frame, g: &Game, time: f32, right: Vec3, up: Vec3, mist: &[Vec2]) {
     let c = g.player.pos;
-    for i in 0..26u32 {
-        // Mist banks sit in fixed places along the arena edge and drift slowly.
-        // Mostly along the far left, as in the reference.
-        let edge = Vec2::splat(ARENA / 2.0) + Vec2::from_angle(1.9 + hash(i * 5) * 2.8) * (RADIUS + 0.5);
+    for (i, &edge) in mist.iter().enumerate() {
+        let i = i as u32;
+        // Mist banks sit in fixed places along the edge and drift slowly.
         let p = edge + vec2((time * 0.13 + i as f32).sin(), (time * 0.1 + i as f32 * 2.0).cos()) * 1.2;
         if p.distance(c) < 20.0 {
-            f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(176, 168, 156), 0.28));
+            f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(74, 80, 86), 0.3));
         }
     }
     for i in 0..60u32 {
@@ -610,7 +723,7 @@ impl Renderer {
         let mut frame = Frame::default();
         let mut lights = Lights::default();
         // A soft warm light keeps the hero readable.
-        lights.add(p3(g.player.pos, 2.2), 5.5, rgb(255, 180, 110), 0.55);
+        lights.add(p3(g.player.pos, 2.4), 6.5, rgb(255, 176, 108), 0.75);
         // Walking is whatever advanced the walk cycle since the last frame.
         let moving = (g.player.walk - self.walk).abs() > 0.0001;
         self.walk = g.player.walk;
@@ -626,9 +739,22 @@ impl Renderer {
         if g.area == crate::sim::TOWN {
             town(&mut frame, &mut lights, g, time, right, up);
         }
+        ways(&mut frame, &mut lights, g, time, right, up);
         telegraphs(&mut frame, g);
         effects(&mut frame, &mut lights, g, time, right, up);
-        atmosphere(&mut frame, g, time, right, up);
+        let mist = self.terrain.as_ref().map(|t| t.mist.clone()).unwrap_or_default();
+        atmosphere(&mut frame, g, time, right, up, &mist);
+        // The nearest braziers light the path.
+        if let Some(t) = &self.terrain {
+            let mut fires: Vec<Vec3> = t.fires.iter().copied().filter(|f| vec2(f.x, f.z).distance(g.player.pos) < 14.0).collect();
+            fires.sort_by(|a, b| vec2(a.x, a.z).distance(g.player.pos).total_cmp(&vec2(b.x, b.z).distance(g.player.pos)));
+            for f in fires.into_iter().take(3) {
+                let flicker = 0.85 + 0.15 * (time * 9.0 + f.x).sin() * (time * 5.3 + f.z).cos();
+                lights.add(f, 5.0, rgb(255, 130, 50), 1.0 * flicker);
+                frame.glow.sprite(f, 0.55 * flicker, right, up, alpha(rgb(255, 140, 50), 0.75));
+                frame.smoke.sprite(f + vec3(0.0, 0.8 + (time * 0.7 + f.x).sin() * 0.2, 0.0), 0.7, right, up, alpha(rgb(40, 34, 32), 0.35));
+            }
+        }
         if let Some(b) = g.enemies.iter().find(|e| e.kind == Kind::Boss) {
             lights.add(p3(b.pos, 2.0), 6.0, rgb(130, 220, 230), 0.8);
         }
@@ -710,6 +836,63 @@ impl Renderer {
     }
 }
 
+/// Stone arch over a way between areas, facing along `d`.
+fn arch(b: &mut Builder, c: Vec2, d: Vec2, half: f32) {
+    let side = d.perp();
+    let stone = rgb(118, 112, 102);
+    let dark = rgb(84, 78, 70);
+    for s in [-1.0f32, 1.0] {
+        let foot = c + side * s * (half + 0.4);
+        b.limb(p3(foot, 0.0), p3(foot, 0.35), 0.55, 0.5, 4, dark, ROCK);
+        b.limb(p3(foot, 0.35), p3(foot, 3.1), 0.36, 0.32, 6, stone, ROCK);
+    }
+    let (l, r) = (c + side * (half + 0.4), c - side * (half + 0.4));
+    b.limb(p3(l, 3.25), p3(r, 3.25), 0.34, 0.34, 4, stone, ROCK);
+    b.limb(p3(c, 3.55), p3(c, 3.95), 0.32, 0.12, 4, dark, ROCK);
+}
+
+/// The ways in and out of an area, and the boss's gate with its portcullis.
+fn ways(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up: Vec3) {
+    let level = &g.level;
+    let total = level.length();
+    let mut list = vec![(level.at(total - 2.6), true)];
+    if level.entrance().is_some() {
+        list.push((level.at(2.4), false));
+    }
+    for ((c, w, d), out) in list {
+        if c.distance(g.player.pos) > 24.0 {
+            continue;
+        }
+        arch(&mut f.solid, c, d, w);
+        // A pale glow on the ground marks the way through.
+        let pulse = 0.75 + 0.25 * (time * 2.0).sin();
+        let tip = c + d * if out { 1.2 } else { -1.2 };
+        f.marks.ring(p3(tip, 0.03), 0.6 * pulse, 1.0 * pulse, alpha(rgb(255, 214, 140), 0.35));
+        f.glow.sprite(p3(tip, 1.4), 1.6, right, up, alpha(rgb(255, 200, 130), 0.18 * pulse));
+        lights.add(p3(c, 2.6), 4.5, rgb(255, 190, 120), 0.5);
+    }
+    let (neck, d) = level.gate();
+    if level.entrance().is_some() && neck.distance(g.player.pos) < 24.0 && crate::sim::has_boss(g.area) {
+        let w = 2.6;
+        arch(&mut f.solid, neck, d, w);
+        if g.gate.is_some() {
+            // Iron bars dropped across the neck.
+            let side = d.perp();
+            let iron = rgb(46, 42, 40);
+            for i in 0..9 {
+                let p = neck + side * (-w - 0.1 + i as f32 * (2.0 * w + 0.2) / 8.0);
+                f.solid.limb(p3(p, 0.0), p3(p, 3.1), 0.06, 0.06, 4, iron, PLAIN);
+            }
+            for y in [0.8f32, 2.0, 3.0] {
+                f.solid.limb(p3(neck + side * (w + 0.2), y), p3(neck - side * (w + 0.2), y), 0.07, 0.07, 4, iron, PLAIN);
+            }
+            // Warding embers on the bars.
+            let flick = 0.6 + 0.4 * (time * 6.0).sin();
+            f.glow.sprite(p3(neck, 1.6), 1.0 * flick, right, up, alpha(rgb(255, 80, 40), 0.25));
+        }
+    }
+}
+
 /// Camp props: stash chest, trader, waypoint, tents and a campfire.
 fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up: Vec3) {
     use crate::sim::{SMITH_POS, STASH_POS, VENDOR_POS, WAYPOINT_POS};
@@ -751,7 +934,7 @@ fn town(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up
     lights.add(forge + vec3(0.0, 1.0, 0.0), 4.0, rgb(255, 120, 50), 0.9 * glow);
     let b = &mut f.solid;
     // Tents around the edge.
-    for (i, (x, z)) in [(9.0f32, 14.0f32), (11.0, 26.5), (26.0, 9.0), (28.5, 17.0)].into_iter().enumerate() {
+    for (i, (x, z)) in [(9.0f32, 14.0f32), (11.0, 26.5), (26.0, 9.0), (27.0, 28.0)].into_iter().enumerate() {
         let p = vec3(x, 0.0, z);
         let cloth = if i % 2 == 0 { rgb(150, 120, 86) } else { rgb(122, 54, 40) };
         b.limb(p, p + vec3(0.0, 2.4, 0.0), 1.5, 0.05, 8, cloth, PLAIN);
@@ -805,24 +988,45 @@ fn grade(g: &Game) {
     for i in 0..rings {
         let a = i as f32 / rings as f32 * std::f32::consts::TAU;
         let d = vec2(a.cos(), a.sin());
-        let inner = c + d * vec2(w * 0.42, h * 0.38);
-        let outer = c + d * vec2(w * 0.82, h * 0.82);
-        vertices.push(Vertex::new(inner.x, inner.y, 0.0, 0.0, 0.0, Color::new(0.0, 0.02, 0.03, 0.0)));
-        vertices.push(Vertex::new(outer.x, outer.y, 0.0, 0.0, 0.0, Color::new(0.0, 0.02, 0.03, 0.72)));
+        let inner = c + d * vec2(w * 0.34, h * 0.32);
+        let outer = c + d * vec2(w * 0.78, h * 0.8);
+        vertices.push(Vertex::new(inner.x, inner.y, 0.0, 0.0, 0.0, Color::new(0.0, 0.01, 0.02, 0.0)));
+        vertices.push(Vertex::new(outer.x, outer.y, 0.0, 0.0, 0.0, Color::new(0.0, 0.01, 0.02, 0.85)));
     }
     for i in 0..rings as u16 {
         let j = (i + 1) % rings as u16;
         indices.extend([i * 2, i * 2 + 1, j * 2 + 1, i * 2, j * 2 + 1, j * 2]);
     }
     draw_mesh(&Mesh { vertices, indices, texture: None });
-    // Warm lift over the play area, cooler toward the top of the screen.
-    let warm = if g.area == crate::sim::TOWN { 0.07 } else { 0.05 };
-    draw_rectangle(0.0, 0.0, w, h, Color::new(1.0, 0.72, 0.45, warm));
-    draw_rectangle(0.0, 0.0, w, h * 0.25, Color::new(0.2, 0.35, 0.4, 0.06));
+    // Cold air toward the top of the screen; a faint ember tint in camp.
+    let _ = g;
+    let band = 12;
+    for i in 0..band {
+        let t = i as f32 / band as f32;
+        draw_rectangle(0.0, h * 0.3 * t, w, h * 0.3 / band as f32 + 1.0, Color::new(0.04, 0.08, 0.12, 0.22 * (1.0 - t)));
+    }
 }
 
 /// Flat text and bars drawn over the 3D scene.
 fn overlay(v: &View, g: &Game) {
+    // Names over the ways in and out, as area transitions are labelled in the genre.
+    let total = g.level.length();
+    let mut ways = vec![(g.level.at(total - 2.6).0, if g.area == crate::sim::TOWN { 1 } else { g.area + 1 })];
+    if g.level.entrance().is_some() {
+        ways.push((g.level.at(2.4).0, g.area - 1));
+    }
+    for (p, to) in ways {
+        if p.distance(g.player.pos) > 16.0 {
+            continue;
+        }
+        let s = v.screen(p, 4.4);
+        let name = crate::hud::area_name(to);
+        let size = 17.0 * v.zoom;
+        let w = label_width(name, size);
+        draw_rectangle(s.x - w / 2.0 - 8.0 * v.zoom, s.y - size, w + 16.0 * v.zoom, size * 1.35, alpha(BLACK, 0.72));
+        draw_rectangle_lines(s.x - w / 2.0 - 8.0 * v.zoom, s.y - size, w + 16.0 * v.zoom, size * 1.35, 1.0, alpha(rgb(200, 170, 110), 0.7));
+        label(name, s.x - w / 2.0, s.y + size * 0.1, size, rgb(236, 214, 160));
+    }
     for e in &g.enemies {
         let height = match e.kind {
             Kind::Boss => 5.4,

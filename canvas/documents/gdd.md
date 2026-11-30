@@ -3,15 +3,22 @@
 3D action RPG with an isometric camera, in the spirit of Path of Exile 2. Rust + macroquad; native desktop and web (wasm).
 
 ## Loop
-Fight through a ruined arena act -> loot -> upgrade (gear, gems, passives) -> boss -> next, harder area. Death restarts the area; restart run from the death screen.
+The world is continuous, as in Diablo 2: a road leads out of Ember Camp into the first area, and every area is a long, winding clifftop path (100+ units) with narrow passes, wide clearings, packs along the way and a stone arch at each end. Walking through the far arch enters the next area; walking back through the near one returns to the previous area (or camp). Every fourth area ends in the boss's arena, sealed by a portcullis gate that opens when she falls; other areas end in a clearing held by a rare guardian pack. Layouts are fixed for a session (a new game makes a new world). Waypoint and town portal remain as shortcuts. Death restarts the area.
+
+## Map
+Tab shows an automap drawn over the game: only ground the hero has seen (edge lines, faint floor, obstacles, the ways in and out with the names of where they lead, the closed gate, a known boss lair). Monsters are not shown. Exploration is remembered per area for the session.
 
 ## Controls
 - Left click: move / attack (hold to repeat). Right click: Fireball.
 - Q: Frost Nova. W: Leap Slam. Space or middle click: dodge roll.
 - 1 / 2: life / mana flask. I, G, P: inventory, gems, passives. Tab: map.
+- Touch / portrait phones: floating move stick (left thumb), attack button with auto-aim on the nearest enemy (picks up loot or talks to camp NPCs when nothing is near), Fireball / Frost Nova / Leap Slam / dodge around it, two flask buttons, a top bar with life and mana globes and menu buttons. Tapping the ground still walks there.
 
 ## HUD
 Layout follows the user's PoE2 reference: life globe, flasks and menu bottom left; skill slots (mouse + Q W E R T) and mana globe bottom right; boss bar top centre; notices top left; experience bar bottom centre. Art, icons and names are original; do not copy PoE2 assets or characters.
+
+## Look
+Dusk grade: amber low sun, cold sky fill, desaturated colour, teal-tinted shadows, strong vignette. Windows use dark carved stone, bronze frames with wrought corners and a horned crest; buttons are copper-red plates (reference: user's in-game menu screenshot). The title screen is a slow low sweep over the camp under a smouldering dusk sky, with falling ash and a winged crimson crest.
 
 ## Combat
 - Readable telegraphs: red ground shapes before heavy attacks.
@@ -26,6 +33,8 @@ Online play, trading, full passive tree, classes, crafting currency, saves.
 
 ## Art
 Dark fantasy. Real 3D world, orthographic true isometric camera, sun with shadows, spell lights, circular rocky clifftop arena over water, dust and mist (reference: PoE2 boss arena screenshot from the user).
+
+Scenery along the paths: bare twisted trees, broken colonnades with fallen drums, leaning graves and iron braziers whose fires light the way; the edge is lined with a fence of bones and black cauldrons above sea cliffs.
 
 Status: all geometry, characters and surfaces are procedural (src/models.rs, src/mesh.rs, src/shaders.rs). The 2D sprite prompts on the board are obsolete for the 3D version; authored 3D models and textures are a later step.
 

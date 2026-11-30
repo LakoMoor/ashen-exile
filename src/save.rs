@@ -118,6 +118,15 @@ impl Saves {
             writable: true,
         }
     }
+    /// Saves that never touch the disk (screenshot runs).
+    #[allow(dead_code)]
+    pub fn ephemeral() -> Self {
+        let mut s = Self::new();
+        s.loaded = true;
+        #[cfg(not(target_arch = "wasm32"))]
+        { s.writable = false; s.path = None; }
+        s
+    }
     pub fn update(&mut self, game: &mut Game, dt: f32) -> bool {
         #[cfg(target_arch = "wasm32")]
         unsafe {

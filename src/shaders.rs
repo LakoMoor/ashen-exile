@@ -128,7 +128,7 @@ void main() {
         float crack = (1.0 - smoothstep(0.0, 0.07, cells(vPos.xz * 1.1 + warp))) * smoothstep(0.35, 0.65, noise(vPos.xz * 0.6 + 5.0));
         base *= 0.62 + big * 0.55 + (fine - 0.5) * 0.55;
         // Reddish dry scrub gathers near the edge of the arena.
-        float rim = smoothstep(11.0, 16.5, length(vPos.xz - 18.0));
+        float rim = 1.0 - vColor.a;
         base = mix(base, vec3(0.30, 0.19, 0.09) * (0.5 + noise(vPos.xz * 13.0)), rim * 0.75 * smoothstep(0.38, 0.72, noise(vPos.xz * 0.8 + 31.0)));
         base *= 1.0 - crack * 0.5;
         base *= 0.9 + 0.2 * noise(vPos.xz * 11.0);
@@ -157,8 +157,9 @@ void main() {
 
     float ndl = max(dot(n, SunDir), 0.0);
     float shade = shadowAt(vPos + normalize(vNormal) * 0.04, 0.0015);
-    vec3 sky = mix(vec3(0.10, 0.085, 0.08), vec3(0.20, 0.24, 0.32), n.y * 0.5 + 0.5);
-    vec3 light = sky + vec3(1.02, 0.86, 0.66) * ndl * shade;
+    // Dusk: a low, amber sun and a cold, dim sky fill.
+    vec3 sky = mix(vec3(0.05, 0.045, 0.05), vec3(0.11, 0.14, 0.2), n.y * 0.5 + 0.5);
+    vec3 light = sky + vec3(0.98, 0.76, 0.52) * ndl * shade * 0.86;
     for (int i = 0; i < 8; i++) {
         vec3 d = LightPos[i].xyz - vPos;
         float len = length(d);
@@ -168,11 +169,14 @@ void main() {
     vec3 col = base * light * Tint + spec * shade * 0.5;
     // Haze below the arena and darkness away from the hero.
     col = mix(col, vec3(0.03, 0.09, 0.09), clamp((-vPos.y - 0.6) * 0.16, 0.0, 0.65));
-    col *= 1.0 - smoothstep(5.0, 17.0, length(vPos.xz - Hero.xz)) * 0.6;
-    // Muted, slightly cool shadows.
-    col = mix(vec3(dot(col, vec3(0.3, 0.55, 0.15))), col, 0.82);
-    // Gentle filmic curve.
-    col = col / (col + vec3(0.75)) * 1.7;
+    col *= 1.0 - smoothstep(4.0, 15.0, length(vPos.xz - Hero.xz)) * 0.7;
+    // Muted colour, with shadows pulled toward a cold teal.
+    float luma = dot(col, vec3(0.3, 0.55, 0.15));
+    col = mix(vec3(luma), col, 0.72);
+    col += vec3(-0.012, 0.004, 0.018) * (1.0 - smoothstep(0.0, 0.35, luma));
+    // Filmic curve with a deeper toe for contrast.
+    col = col / (col + vec3(0.8)) * 1.75;
+    col = col * col * (3.0 - 2.0 * col) * 0.35 + col * 0.65;
     gl_FragColor = vec4(col, 1.0);
 }"#;
 

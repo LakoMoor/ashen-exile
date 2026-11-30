@@ -383,6 +383,12 @@ const SLOT: f32 = 44.0;
 
 /// True when the pointer is over a HUD block, so the click is not a move order.
 pub fn over_hud() -> bool {
+    if crate::touch::covers(Vec2::from(mouse_position())) {
+        return true;
+    }
+    if crate::touch::portrait() {
+        return false;
+    }
     pen(Anchor::BottomLeft).mouse_in(0.0, 900.0, 520.0, 225.0)
         || pen(Anchor::BottomRight).mouse_in(1480.0, 905.0, 520.0, 220.0)
         || pen(Anchor::TopLeft).mouse_in(0.0, 0.0, 190.0, 100.0)
@@ -421,7 +427,7 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
     }
 
     // Area tag under the notices.
-    let tag = format!("AREA {} — {}", g.area, area_name(g.area));
+    let tag = if g.area == TOWN { area_name(g.area).to_uppercase() } else { format!("AREA {} — {}", g.area, area_name(g.area)) };
     tl.text(&tag, 14.0, 114.0, 18.0, alpha(PARCHMENT, 0.85));
 
     // Map button under the area tag (top left).
@@ -654,12 +660,13 @@ pub fn area_name(area: u32) -> &'static str {
     NAMES[((area.max(1) - 1) as usize) % NAMES.len()]
 }
 
-/// Tab map: a translucent line drawing laid over the world, turned like the camera and
-/// centred on the screen, in the manner of an action RPG overlay map.
+/// Tab map: an automap in the manner of the classic action RPGs. Only ground the hero
+/// has seen is drawn: a faint floor, bright edge lines, the ways in and out and the gate.
+/// It is turned like the camera and centred on the hero.
 pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
-    use crate::sim::{Npc, ARENA, RADIUS, TOWN};
+    use crate::sim::{Npc, MAP_CELL, MAP_CELLS, TOWN};
     let (w, h) = (screen_width(), screen_height());
-    let k = h / 720.0;
+    let k = h.min(w * 1.4) / 720.0;
     let centre = vec2(w / 2.0, h / 2.0);
     let me = v.screen(g.player.pos, 0.0);
     let scale = 0.42;
@@ -668,30 +675,70 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
         draw_line(a.x, a.y, b.x, b.y, (t + 2.0) * k, alpha(BLACK, 0.45 * c.a));
         draw_line(a.x, a.y, b.x, b.y, t * k, c);
     };
-    let middle = Vec2::splat(ARENA / 2.0);
-    // Walkable ground: a faint fill and a bright, slightly ragged outline.
-    const N: usize = 96;
-    let edge: Vec<Vec2> = (0..N)
-        .map(|i| {
-            let a = i as f32 / N as f32 * std::f32::consts::TAU;
-            let wobble = (crate::mesh::hash(i as u32 + g.seed) - 0.5) * 0.6;
-            at(middle + Vec2::from_angle(a) * (RADIUS + wobble))
-        })
-        .collect();
-    let c = at(middle);
-    for i in 0..N {
-        let (a, b) = (edge[i], edge[(i + 1) % N]);
-        draw_triangle(c, a, b, Color::new(0.35, 0.55, 0.8, 0.09));
+    draw_rectangle(0.0, 0.0, w, h, Color::new(0.0, 0.0, 0.02, 0.45));
+    let empty = vec![];
+    let seen = g.explored.get(&g.area).unwrap_or(&empty);
+    let known = |p: Vec2| {
+        let (x, y) = ((p.x / MAP_CELL) as i64, (p.y / MAP_CELL) as i64);
+        x >= 0 && y >= 0 && (x as usize) < MAP_CELLS && (y as usize) < MAP_CELLS && seen.get(x as usize * MAP_CELLS + y as usize).copied().unwrap_or(false)
+    };
+    // Floor of the explored cells.
+    for x in 0..MAP_CELLS {
+        for y in 0..MAP_CELLS {
+            if !seen.get(x * MAP_CELLS + y).copied().unwrap_or(false) {
+                continue;
+            }
+            let o = vec2(x as f32, y as f32) * MAP_CELL;
+            if g.level.dist(o + Vec2::splat(MAP_CELL / 2.0)) > 0.8 {
+                continue;
+            }
+            let q = [o, o + vec2(MAP_CELL, 0.0), o + Vec2::splat(MAP_CELL), o + vec2(0.0, MAP_CELL)].map(at);
+            let c = Color::new(0.35, 0.42, 0.55, 0.1);
+            draw_triangle(q[0], q[1], q[2], c);
+            draw_triangle(q[0], q[2], q[3], c);
+        }
     }
-    let edge_col = Color::new(0.72, 0.86, 1.0, 0.85);
-    for i in 0..N {
-        line(edge[i], edge[(i + 1) % N], edge_col, 1.6);
+    // Edges, drawn as they are discovered.
+    let edge_col = Color::new(0.86, 0.8, 0.66, 0.9);
+    for run in g.level.edge(0.6, 0.0) {
+        for s in run.windows(2) {
+            if known(s[0]) && known(s[1]) {
+                line(at(s[0]), at(s[1]), edge_col, 2.2);
+            }
+        }
     }
     // Obstacles.
     for &(p, r) in &g.pillars {
-        let ring: Vec<Vec2> = (0..12).map(|i| at(p + Vec2::from_angle(i as f32 / 12.0 * std::f32::consts::TAU) * r)).collect();
-        for i in 0..12 {
-            line(ring[i], ring[(i + 1) % 12], Color::new(0.72, 0.86, 1.0, 0.6), 1.2);
+        if !known(p) {
+            continue;
+        }
+        let ring: Vec<Vec2> = (0..10).map(|i| at(p + Vec2::from_angle(i as f32 / 10.0 * std::f32::consts::TAU) * r)).collect();
+        for i in 0..10 {
+            line(ring[i], ring[(i + 1) % 10], Color::new(0.86, 0.8, 0.66, 0.55), 1.0);
+        }
+    }
+    // Ways in and out, with the name of where they lead.
+    let mut ways = vec![(g.level.exit(), if g.area == TOWN { 1 } else { g.area + 1 })];
+    if let Some(e) = g.level.entrance() {
+        ways.push((e, g.area - 1));
+    }
+    for (p, to) in ways {
+        if !known(p) {
+            continue;
+        }
+        let q = at(p);
+        let pulse = 1.0 + (time * 3.0).sin() * 0.12;
+        draw_poly(q.x, q.y, 4, 7.0 * k * pulse, 45.0, rgb(240, 200, 110));
+        draw_poly_lines(q.x, q.y, 4, 7.0 * k * pulse, 45.0, 1.5 * k, BLACK);
+        let name = area_name(to);
+        let size = 15.0 * k;
+        label(name, q.x - label_width(name, size) / 2.0 + 1.0, q.y - 11.0 * k + 1.0, size, alpha(BLACK, 0.8));
+        label(name, q.x - label_width(name, size) / 2.0, q.y - 11.0 * k, size, rgb(240, 214, 150));
+    }
+    if let Some(gp) = g.gate.filter(|p| known(*p)) {
+        let q = at(gp);
+        for dx in [-4.0, 0.0, 4.0] {
+            draw_line(q.x + dx * k, q.y - 6.0 * k, q.x + dx * k, q.y + 6.0 * k, 2.0 * k, rgb(220, 70, 50));
         }
     }
     // Town icons.
@@ -725,15 +772,11 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
         let q = at(d.pos);
         draw_circle(q.x, q.y, 2.0 * k, alpha(GOLD, 0.9));
     }
-    for e in &g.enemies {
+    // Monsters are not on the automap; a boss whose lair is known is.
+    for e in g.enemies.iter().filter(|e| e.kind == Kind::Boss && known(e.pos)) {
         let q = at(e.pos);
-        if e.kind == Kind::Boss {
-            draw_poly(q.x, q.y, 3, 8.0 * k, 90.0, rgb(240, 70, 40));
-            draw_poly_lines(q.x, q.y, 3, 8.0 * k, 90.0, 1.5 * k, BLACK);
-        } else {
-            let (r, col) = if e.rare.is_some() { (3.6, rgb(255, 210, 70)) } else { (2.4, rgb(230, 50, 40)) };
-            draw_circle(q.x, q.y, r * k, col);
-        }
+        draw_poly(q.x, q.y, 3, 8.0 * k, 90.0, rgb(240, 70, 40));
+        draw_poly_lines(q.x, q.y, 3, 8.0 * k, 90.0, 1.5 * k, BLACK);
     }
     if let Some(p) = g.portal {
         let q = at(p);
@@ -755,12 +798,196 @@ pub fn map_overlay(v: &crate::render::View, g: &Game, time: f32) {
     draw_triangle_lines(tip, l, r, 1.5 * k, BLACK);
     // Area name in the top-right corner.
     let title = if g.area == TOWN { area_name(g.area).to_string() } else { format!("{}  ·  Area {}", area_name(g.area), g.area) };
+    let _ = Npc::ALL;
     let size = 22.0 * k;
     label(&title, w - label_width(&title, size) - 24.0 * k, 92.0 * k, size, GOLD);
     let sub = if g.area == TOWN { "Waypoint: travel   ·   T: return through portal".to_string() } else {
         let left = g.enemies.iter().filter(|e| e.kind != Kind::Boss).count();
+        let explored = g.explored.get(&g.area).map_or(0, |v| v.iter().filter(|&&b| b).count());
+        let _ = explored;
         format!("{left} monsters remain   ·   T: town portal")
     };
     let ss = 15.0 * k;
     label(&sub, w - label_width(&sub, ss) - 24.0 * k, 114.0 * k, ss, alpha(WHITE, 0.8));
+}
+
+/// Pie of `frac` drawn clockwise from the top, for cooldowns on round buttons.
+fn pie(c: Vec2, r: f32, frac: f32, col: Color) {
+    let n = (frac * 40.0).ceil().max(1.0) as usize;
+    for i in 0..n {
+        let a0 = -std::f32::consts::FRAC_PI_2 + frac * std::f32::consts::TAU * i as f32 / n as f32;
+        let a1 = -std::f32::consts::FRAC_PI_2 + frac * std::f32::consts::TAU * (i + 1) as f32 / n as f32;
+        draw_triangle(c, c + Vec2::from_angle(a0) * r, c + Vec2::from_angle(a1) * r, col);
+    }
+}
+
+/// Round bronze-rimmed button holding an icon.
+fn round_button(c: Vec2, r: f32, held: bool, draw: impl Fn(Pen, f32, f32, f32)) {
+    draw_circle(c.x, c.y + r * 0.08, r * 1.12, alpha(BLACK, 0.45));
+    draw_circle(c.x, c.y, r * 1.08, rgb(14, 12, 10));
+    draw_circle_lines(c.x, c.y, r * 1.02, r * 0.1, if held { GOLD } else { BRONZE });
+    draw_circle(c.x, c.y, r * 0.95, rgb(22, 19, 17));
+    let w = r * 1.34;
+    draw(Pen { o: Vec2::ZERO, k: 1.0 }, c.x - w / 2.0, c.y - w / 2.0, w);
+    if held {
+        draw_circle(c.x, c.y, r * 0.95, alpha(WHITE, 0.12));
+    }
+}
+
+/// The phone controls: stick, attack, skills, dodge and flasks.
+pub fn touch_controls(t: &crate::touch::Touch, g: &Game) {
+    use crate::touch::*;
+    let l = layout();
+    let u = l.u;
+    let pl = &g.player;
+    // Stick: a faint home ring until a thumb lands, then a base under the thumb.
+    let base = t.stick_origin().unwrap_or(l.stick_home);
+    let on = t.stick_origin().is_some();
+    draw_circle(base.x, base.y, l.stick_r, alpha(BLACK, if on { 0.35 } else { 0.22 }));
+    draw_circle_lines(base.x, base.y, l.stick_r, 0.6 * u, alpha(GOLD, if on { 0.7 } else { 0.35 }));
+    for i in 0..4 {
+        let d = Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_2) * (l.stick_r - 2.2 * u);
+        let s = d.perp().normalize() * 1.1 * u;
+        let tip = base + d * 1.06;
+        let back = base + d * 0.9;
+        draw_triangle(tip, back + s, back - s, alpha(PARCHMENT, if on { 0.6 } else { 0.3 }));
+    }
+    let knob = base + t.knob.clamp_length_max(1.0) * l.stick_r;
+    draw_circle(knob.x, knob.y, 6.2 * u, alpha(BLACK, 0.5));
+    draw_circle(knob.x, knob.y, 5.6 * u, if on { rgb(120, 96, 60) } else { alpha(rgb(90, 72, 46), 0.7) });
+    draw_circle(knob.x - 1.2 * u, knob.y - 1.4 * u, 3.4 * u, alpha(rgb(210, 180, 120), if on { 0.6 } else { 0.35 }));
+    draw_circle_lines(knob.x, knob.y, 5.6 * u, 0.4 * u, GOLD);
+
+    let skills = [(ATTACK, STRIKE), (FIREBALL_B, FIREBALL), (NOVA_B, NOVA), (LEAP_B, LEAP)];
+    for (b, k) in skills {
+        let (c, r) = l.buttons[b];
+        let r = r * u;
+        round_button(c, r, t.held[b], |p, x, y, w| icon(p, Icon::Skill(k), x, y, w));
+        let left = pl.cooldowns[k];
+        if left > 0.0 {
+            pie(c, r * 0.95, (left / SKILLS[k].cooldown).min(1.0), alpha(BLACK, 0.62));
+        }
+        if pl.mana < pl.mana_cost(k) {
+            draw_circle(c.x, c.y, r * 0.95, alpha(rgb(20, 30, 120), 0.5));
+        }
+    }
+    let (c, r) = l.buttons[DODGE_B];
+    round_button(c, r * u, t.held[DODGE_B], |p, x, y, w| icon(p, Icon::Dodge, x, y, w));
+    if pl.dodge_cd > 0.0 {
+        pie(c, r * u * 0.95, (pl.dodge_cd / 0.75).min(1.0), alpha(BLACK, 0.62));
+    }
+    for (b, i) in [(LIFE_B, 0usize), (MANA_B, 1)] {
+        let (c, r) = l.buttons[b];
+        let r = r * u;
+        let fill = pl.flasks[i];
+        let active = pl.flask_active[i] > 0.0;
+        round_button(c, r, t.held[b], |_, _, _, _| {});
+        let liquid = if i == 0 { rgb(214, 36, 26) } else { rgb(40, 92, 224) };
+        // A little potion: neck, round belly filled to the charge level.
+        draw_rectangle(c.x - r * 0.16, c.y - r * 0.72, r * 0.32, r * 0.36, rgb(130, 116, 84));
+        draw_circle(c.x, c.y + r * 0.12, r * 0.55, rgb(30, 28, 28));
+        let f = (fill / 3.0).clamp(0.0, 1.0);
+        if f > 0.0 {
+            draw_circle(c.x, c.y + r * 0.12 + r * 0.55 * (1.0 - f), r * 0.55 * f, liquid);
+        }
+        draw_circle(c.x - r * 0.18, c.y - r * 0.02, r * 0.12, alpha(WHITE, 0.5));
+        if active {
+            draw_circle_lines(c.x, c.y, r * 1.02, r * 0.12, alpha(liquid, 0.9));
+        }
+        let n = format!("{}", fill.floor() as i32);
+        label(&n, c.x + r * 0.55, c.y + r * 1.05, 3.6 * u, PARCHMENT);
+    }
+}
+
+pub enum TopTap {
+    Panel(Panel),
+    Map,
+    Pause,
+}
+
+/// Portrait HUD: globes in the top corners with the menu between them,
+/// a full-width boss bar and messages below.
+pub fn draw_portrait(ui: &Ui, g: &Game, map: bool) -> Option<TopTap> {
+    let l = crate::touch::layout();
+    let u = l.u;
+    let w = screen_width();
+    let p = Pen { o: Vec2::ZERO, k: 1.0 };
+    let pl = &g.player;
+    let st = pl.stats();
+    let mut out = None;
+    // Dark band behind the top bar.
+    p.shade(0.0, 0.0, w, l.top * 1.15, alpha(BLACK, 0.75), alpha(BLACK, 0.0));
+    let r = 9.5 * u;
+    let (lc, mc) = (vec2(13.5 * u, 14.0 * u), vec2(w - 13.5 * u, 14.0 * u));
+    collar(p, lc.x, lc.y, r, 1.0, rgb(150, 214, 240), (st.armour / 60.0).min(1.0));
+    orb(p, lc.x, lc.y, r, pl.hp / st.max_hp, rgb(176, 14, 20));
+    collar(p, mc.x, mc.y, r, -1.0, GOLD, pl.xp as f32 / pl.xp_needed() as f32);
+    orb(p, mc.x, mc.y, r, pl.mana / st.max_mana, rgb(20, 62, 188));
+    p.centered(&format!("{:.0}", pl.hp.ceil()), lc.x, lc.y + r + 6.5 * u, 3.6 * u, PARCHMENT);
+    p.centered(&format!("{:.0}", pl.mana), mc.x, mc.y + r + 6.5 * u, 3.6 * u, PARCHMENT);
+    // Area and level.
+    let name = if g.area == TOWN { area_name(g.area).to_string() } else { format!("{}  ·  {}", area_name(g.area), g.area) };
+    p.centered(&name, w / 2.0, 5.0 * u, 3.4 * u, alpha(PARCHMENT, 0.9));
+    // Experience bar.
+    let (bx, bw) = (28.0 * u, w - 56.0 * u);
+    p.rect(bx - 0.4 * u, 7.0 * u, bw + 0.8 * u, 2.0 * u, rgb(14, 12, 11));
+    p.rect(bx, 7.4 * u, bw * pl.xp as f32 / pl.xp_needed() as f32, 1.2 * u, rgb(220, 180, 100));
+    p.centered(&format!("Level {}", pl.level), w / 2.0, 12.6 * u, 3.0 * u, GOLD);
+    // Menu buttons.
+    let items: [(Icon, TopTap, usize); 5] = [
+        (Icon::Gems, TopTap::Panel(Panel::Inventory), 0),
+        (Icon::Gems, TopTap::Panel(Panel::Gems), pl.gems.len()),
+        (Icon::Passives, TopTap::Panel(Panel::Passives), pl.points as usize),
+        (Icon::Chill, TopTap::Map, 0),
+        (Icon::Dodge, TopTap::Pause, 0),
+    ];
+    let size = 8.2 * u;
+    let gap = (w - 56.0 * u - 5.0 * size) / 4.0;
+    for (i, (kind, tap, badge)) in items.into_iter().enumerate() {
+        let x = 28.0 * u + i as f32 * (size + gap);
+        let y = 14.5 * u;
+        p.socket(x, y, size, size);
+        let over = p.mouse_in(x, y, size, size) && ui.left;
+        match i {
+            0 => {
+                for dy in [0.3, 0.5, 0.7] {
+                    p.line((x + size * 0.25, y + size * dy), (x + size * 0.75, y + size * dy), 0.8 * u, PARCHMENT);
+                }
+            }
+            3 => {
+                p.rect(x + size * 0.2, y + size * 0.22, size * 0.6, size * 0.56, rgb(150, 120, 80));
+                p.line((x + size * 0.3, y + size * 0.6), (x + size * 0.5, y + size * 0.35), 0.5 * u, rgb(50, 36, 20));
+                p.line((x + size * 0.5, y + size * 0.35), (x + size * 0.7, y + size * 0.55), 0.5 * u, rgb(50, 36, 20));
+                if map {
+                    p.bevel(x, y, size, size);
+                }
+            }
+            4 => {
+                for dx in [0.36, 0.58] {
+                    p.rect(x + size * dx, y + size * 0.26, size * 0.1, size * 0.48, PARCHMENT);
+                }
+            }
+            _ => icon(p, kind, x, y, size),
+        }
+        if badge > 0 {
+            p.circle(x + size, y + 0.6 * u, 2.2 * u, rgb(170, 30, 24));
+            p.centered(&badge.to_string(), x + size, y + 1.8 * u, 3.0 * u, WHITE);
+        }
+        if over {
+            out = Some(tap);
+        }
+    }
+    // Boss bar across the screen under the top bar.
+    if let Some(b) = g.enemies.iter().find(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle)) {
+        let frac = (b.hp / b.max_hp).clamp(0.0, 1.0);
+        let (x, y, bw, bh) = (6.0 * u, l.top + 2.0 * u, w - 12.0 * u, 4.6 * u);
+        p.rect(x - 0.6 * u, y - 0.6 * u, bw + 1.2 * u, bh + 1.2 * u, BRONZE);
+        p.rect(x, y, bw, bh, rgb(10, 9, 8));
+        p.shade(x, y, bw * frac, bh, rgb(122, 24, 30), rgb(64, 10, 16));
+        p.centered(BOSS_NAME, w / 2.0, y + bh * 0.78, 3.4 * u, rgb(232, 176, 108));
+    }
+    if g.message.1 > 0.0 {
+        p.centered(&g.message.0, w / 2.0, l.top + 13.0 * u, 3.8 * u, Color::new(0.96, 0.86, 0.64, g.message.1.min(1.0)));
+    }
+    out
 }

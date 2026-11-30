@@ -3,12 +3,18 @@ use crate::items::*;
 use crate::rng::Rng;
 use macroquad::math::{vec2, Vec2};
 
-pub const ARENA: f32 = 36.0;
-/// The walkable ground is a circle in the middle of that square.
-pub const RADIUS: f32 = 17.0;
+/// Every area fits in a square this size (see `level.rs`).
+pub const ARENA: f32 = crate::level::WORLD;
 pub const BOSS_NAME: &str = "Vashra, the Coil Mother";
 /// Area 0 is the town: no enemies, a stash, a trader and a waypoint.
 pub const TOWN: u32 = 0;
+/// Every fourth area ends in the boss's arena; its gate opens when she falls.
+pub fn has_boss(area: u32) -> bool {
+    area > 0 && area % 4 == 0
+}
+/// Explored-map cells are this many world units across.
+pub const MAP_CELL: f32 = 2.0;
+pub const MAP_CELLS: usize = (ARENA / MAP_CELL) as usize;
 pub const STASH_POS: Vec2 = Vec2::new(13.0, 22.5);
 pub const VENDOR_POS: Vec2 = Vec2::new(22.5, 12.5);
 pub const WAYPOINT_POS: Vec2 = Vec2::new(25.0, 24.0);
@@ -384,6 +390,14 @@ pub struct Game {
     pub vendor_stock: Vec<Item>,
     /// The weaponsmith only sells weapons.
     pub smith_stock: Vec<Item>,
+    /// Walkable shape of the current area.
+    pub level: crate::level::Level,
+    /// Fixed for the session, so an area keeps its layout when revisited (a new game, a new world).
+    pub world_seed: u32,
+    /// Cells of each area the player has seen, for the automap.
+    pub explored: std::collections::HashMap<u32, Vec<bool>>,
+    /// Closed gate between the boss's arena and the way out.
+    pub gate: Option<Vec2>,
 }
 
 impl Game {
@@ -434,7 +448,12 @@ impl Game {
             gold: 0,
             vendor_stock: vec![],
             smith_stock: vec![],
+            level: crate::level::Level::new(TOWN, 0),
+            world_seed: 0,
+            explored: Default::default(),
+            gate: None,
         };
+        g.world_seed = g.rng.next_u64() as u32;
         g.enter_area(TOWN);
         g
     }
@@ -448,7 +467,34 @@ impl Game {
     }
 
     pub fn enter_area(&mut self, area: u32) {
+        self.arrive(area, false);
+    }
+
+    /// Walk into a neighbouring area: forward arrives at its way in, back at its way out.
+    fn walk_to(&mut self, area: u32, back: bool) {
+        let (hp, mana, flasks) = (self.player.hp, self.player.mana, self.player.flasks);
+        self.arrive(area, back);
+        // Walking on is not a rest: life, mana and flasks carry over.
+        if area != TOWN {
+            self.player.hp = hp;
+            self.player.mana = mana;
+            self.player.flasks = flasks;
+        }
+        self.say(crate::hud::area_name(area).to_string());
+    }
+
+    /// Rebuild the area's shape when a party leader's frame names another layout.
+    pub fn adopt_seed(&mut self, seed: u32) {
+        if seed != self.seed {
+            self.seed = seed;
+            self.level = crate::level::Level::new(self.area, seed);
+            self.player.pos = self.level.clamp(self.player.pos, 0.4);
+        }
+    }
+
+    fn arrive(&mut self, area: u32, back: bool) {
         self.area = area;
+        self.gate = None;
         self.next_enemy_id = 1;
         self.enemies.clear();
         self.shots.clear();
@@ -462,7 +508,7 @@ impl Game {
         self.dead = false;
         let s = self.player.stats();
         let p = &mut self.player;
-        p.pos = if area == TOWN { vec2(16.0, 16.0) } else { vec2(7.5, 7.5) };
+
         p.hp = s.max_hp;
         p.mana = s.max_mana;
         p.flasks = [3.0; 2];
@@ -472,7 +518,10 @@ impl Game {
         p.leap = None;
         p.move_to = None;
 
-        self.seed = self.rng.next_u64() as u32;
+        self.seed = (crate::mesh::hash(self.world_seed ^ area.wrapping_mul(0x9E37_79B9)) * 4.0e9) as u32 ^ area;
+        self.level = crate::level::Level::new(area, self.seed);
+        self.player.pos = if back { self.level.back_start() } else { self.level.start() };
+        self.explored.entry(area).or_insert_with(|| vec![false; MAP_CELLS * MAP_CELLS]);
         if area == TOWN {
             // The trader restocks every visit.
             let level = self.max_area;
@@ -490,40 +539,59 @@ impl Game {
         }
         self.max_area = self.max_area.max(area);
         self.return_area = area;
-        let (start, boss_pos) = (vec2(7.5, 7.5), vec2(27.0, 27.0));
-        let middle = Vec2::splat(ARENA / 2.0);
+        // Packs line the path from the entrance to the boss's arena, a few to a clearing.
+        let total = self.level.length();
         let mut packs: Vec<Vec2> = vec![];
-        let mut tries = 0;
-        while packs.len() < 8 && tries < 2000 {
-            tries += 1;
-            let c = vec2(self.rng.range(3.0, ARENA - 3.0), self.rng.range(3.0, ARENA - 3.0));
-            if c.distance(middle) < RADIUS - 2.5
-                && c.distance(start) > 9.0
-                && c.distance(boss_pos) > 6.0
-                && packs.iter().all(|o| o.distance(c) > 4.5)
-            {
-                packs.push(c);
+        let mut along = 14.0;
+        while along < total - 14.0 {
+            let (c, w, d) = self.level.at(along);
+            let side = self.rng.range(-1.0, 1.0) * (w - 2.2).max(0.0);
+            packs.push(c + d.perp() * side);
+            if w > 7.0 {
+                // Clearings hold a second pack.
+                packs.push(c - d.perp() * side * 0.6 + d * 2.5);
             }
+            along += self.rng.range(10.0, 14.0);
+        }
+        let boss_pos = self.level.arena();
+        self.pillars = self.level.props(self.seed).into_iter().filter_map(|(p, k, sz)| k.solid().map(|r| (p, r * sz))).collect();
+        if has_boss(area) {
+            let (neck, _) = self.level.gate();
+            self.gate = Some(neck);
+            self.pillars.push((neck, 2.9));
+        } else {
+            // Without a boss the arena holds a guardian pack.
+            packs.push(boss_pos);
         }
         for (i, c) in packs.into_iter().enumerate() {
-            let rare = if i % 3 == 2 {
+            let guardian = !has_boss(area) && c == boss_pos;
+            let rare = if i % 3 == 2 || guardian {
                 Some([Modifier::Hasted, Modifier::Armoured, Modifier::Burning][self.rng.below(3)])
             } else {
                 None
             };
             let n = 3 + self.rng.below(3);
             for j in 0..n {
+                // A party shares one frame of at most 60 monsters; leave room for summons.
+                if self.enemies.len() >= 52 {
+                    break;
+                }
                 let kind = match self.rng.below(10) {
                     0..=5 => Kind::Skeleton,
                     6..=8 => Kind::Archer,
                     _ => Kind::Brute,
                 };
                 let off = vec2(self.rng.range(-1.8, 1.8), self.rng.range(-1.8, 1.8));
-                self.spawn(kind, c + off, if j == 0 { rare } else { None });
+                let at = self.level.clamp(c + off, 0.6);
+                self.spawn(kind, at, if j == 0 { rare } else { None });
             }
         }
-        self.spawn(Kind::Boss, boss_pos, None);
-        self.say(format!("Area {area}: slay {BOSS_NAME}"));
+        if has_boss(area) {
+            self.spawn(Kind::Boss, boss_pos, None);
+            self.say(format!("{}: {BOSS_NAME} bars the way", crate::hud::area_name(area)));
+        } else {
+            self.say(crate::hud::area_name(area).to_string());
+        }
     }
 
     /// The NPC within reach of the player, if any.
@@ -618,8 +686,7 @@ impl Game {
                 p = c + d.try_normalize().unwrap_or(Vec2::X) * min;
             }
         }
-        let middle = Vec2::splat(ARENA / 2.0);
-        middle + (p - middle).clamp_length_max(RADIUS - r)
+        self.level.clamp(p, r)
     }
 
     pub fn enemy_at(&self, p: Vec2) -> Option<usize> {
@@ -813,8 +880,31 @@ impl Game {
 
         if let Some(portal) = self.portal {
             if self.player.pos.distance(portal) < 0.9 {
-                self.enter_area(self.area + 1);
+                self.town_portal();
+                return;
             }
+        }
+        // Mark what the hero can see on the automap.
+        let pos = self.player.pos;
+        if let Some(seen) = self.explored.get_mut(&self.area) {
+            let reach = 11.0;
+            let (lo, hi) = (((pos - reach) / MAP_CELL).floor(), ((pos + reach) / MAP_CELL).ceil());
+            for x in (lo.x.max(0.0) as usize)..(hi.x as usize).min(MAP_CELLS) {
+                for y in (lo.y.max(0.0) as usize)..(hi.y as usize).min(MAP_CELLS) {
+                    if (vec2(x as f32 + 0.5, y as f32 + 0.5) * MAP_CELL).distance(pos) < reach {
+                        seen[x * MAP_CELLS + y] = true;
+                    }
+                }
+            }
+        }
+        // Walking off either end of the path leads to the neighbouring area.
+        if self.player.pos.distance(self.level.exit()) < 1.8 {
+            let next = if self.area == TOWN { 1 } else { self.area + 1 };
+            self.walk_to(next, false);
+        } else if let Some(e) = self.level.entrance().filter(|e| self.player.pos.distance(*e) < 1.8) {
+            let _ = e;
+            let prev = self.area - 1;
+            self.walk_to(prev, true);
         }
     }
 
@@ -1107,7 +1197,7 @@ impl Game {
         shots.retain_mut(|s| {
             s.pos += s.vel * dt;
             s.life -= dt;
-            let wall = s.pos.distance(Vec2::splat(ARENA / 2.0)) > RADIUS
+            let wall = self.level.dist(s.pos) > 0.2
                 || self.pillars.iter().any(|&(c, r)| c.distance(s.pos) < r);
             if s.life <= 0.0 || wall {
                 return false;
@@ -1189,10 +1279,10 @@ impl Game {
                 self.drop_gem(e.pos);
             }
             if boss {
-                self.portal = Some(e.pos);
-                // The portal opens a little away so the player does not leave by accident.
-                self.portal = Some(self.resolve(e.pos + vec2(2.5, -2.5), 0.9));
-                self.say("The Coil Mother falls. A portal opens.".into());
+                if let Some(g) = self.gate.take() {
+                    self.pillars.retain(|p| p.0 != g);
+                }
+                self.say("The Coil Mother falls. The gate grinds open.".into());
             }
         }
     }
@@ -1423,16 +1513,56 @@ mod tests {
     }
 
     #[test]
-    fn killing_the_boss_opens_a_portal_to_the_next_area() {
-        let mut g = Game::field(3);
+    fn killing_the_boss_opens_the_gate_and_the_path_leads_on() {
+        let mut g = Game::new(3);
+        g.enter_area(4);
+        assert!(g.gate.is_some());
+        // The closed gate stops the hero short of the way out.
+        let exit = g.level.exit();
+        g.player.pos = g.level.arena();
+        let walk = Input { dir: (exit - g.player.pos).normalize(), ..Default::default() };
+        run(&mut g, &walk, 6.0);
+        assert_eq!(g.area, 4);
+        g.dead = false;
+        g.player.hp = g.player.stats().max_hp;
         g.enemies.retain(|e| e.kind == Kind::Boss);
         g.enemies[0].hp = 0.0;
         g.update(&Input::default(), 1.0 / 60.0);
-        let portal = g.portal.expect("portal");
+        assert!(g.gate.is_none());
         assert!(!g.drops.is_empty());
-        g.player.pos = portal;
-        g.update(&Input::default(), 1.0 / 60.0);
-        assert_eq!(g.area, 2);
+        g.player.pos = g.level.arena();
+        for _ in 0..600 {
+            if g.area != 4 { break; }
+            let d = (g.level.exit() - g.player.pos).normalize_or_zero();
+            g.update(&Input { dir: d, ..Default::default() }, 1.0 / 60.0);
+            if g.dead { g.dead = false; g.player.hp = 100.0; }
+        }
+        assert_eq!(g.area, 5);
+        // And back the way we came.
+        let layout = g.level.points.clone();
+        g.player.pos = g.level.start();
+        for _ in 0..600 {
+            if g.area != 5 { break; }
+            let d = (g.level.entrance().unwrap() - g.player.pos).normalize_or_zero();
+            g.update(&Input { dir: d, ..Default::default() }, 1.0 / 60.0);
+        }
+        assert_eq!(g.area, 4);
+        assert!(g.player.pos.distance(g.level.exit()) < 6.0);
+        // Areas keep their layout within a session.
+        g.enter_area(5);
+        assert_eq!(g.level.points, layout);
+    }
+
+    #[test]
+    fn the_camp_road_leads_to_the_first_area() {
+        let mut g = Game::new(9);
+        assert_eq!(g.area, TOWN);
+        for _ in 0..1200 {
+            if g.area != TOWN { break; }
+            let d = (g.level.exit() - g.player.pos).normalize_or_zero();
+            g.update(&Input { dir: d, ..Default::default() }, 1.0 / 60.0);
+        }
+        assert_eq!(g.area, 1);
     }
 
     #[test]

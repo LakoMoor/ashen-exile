@@ -111,7 +111,7 @@ impl WorldFrame {
     pub(crate) fn apply(self, game: &mut Game) -> bool {
         let Some((seed, next, enemies)) = self.decode(game.area) else { return false };
         game.replace_enemies(enemies);
-        game.seed = seed;
+        game.adopt_seed(seed);
         game.next_enemy_id = next;
         true
     }

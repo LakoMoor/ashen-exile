@@ -1,6 +1,7 @@
 mod audio;
 mod hud;
 mod items;
+mod level;
 mod mesh;
 mod models;
 mod online;
@@ -9,6 +10,8 @@ mod replication;
 mod rng;
 mod save;
 mod shaders;
+mod shot;
+mod touch;
 mod sim;
 mod ui;
 
@@ -22,8 +25,8 @@ fn conf() -> macroquad::conf::Conf {
     macroquad::conf::Conf {
         miniquad_conf: Conf {
             window_title: "Ashen Exile".to_owned(),
-            window_width: 1280,
-            window_height: 720,
+            window_width: size().0,
+            window_height: size().1,
             high_dpi: true,
             sample_count: 1,
             ..Default::default()
@@ -33,6 +36,13 @@ fn conf() -> macroquad::conf::Conf {
         draw_call_index_capacity: 60_000,
         ..Default::default()
     }
+}
+
+/// Window size; `ASHEN_SIZE=WxH` overrides it for screenshot runs.
+fn size() -> (i32, i32) {
+    std::env::var("ASHEN_SIZE").ok()
+        .and_then(|v| { let (w, h) = v.split_once('x')?; Some((w.parse().ok()?, h.parse().ok()?)) })
+        .unwrap_or((1280, 720))
 }
 
 fn seed() -> u64 {
@@ -45,6 +55,7 @@ async fn main() {
     let mut audio = audio_ready.await;
     let mut game = Game::new(seed());
     let mut saves = save::Saves::new();
+    let shot = shot::Shot::from_env();
     let mut panel = Panel::None;
     let mut renderer = render::Renderer::new();
     let mut help = false;
@@ -68,6 +79,12 @@ async fn main() {
     let mut swallow_click = false;
     // Presses wait here until a simulation step consumes them.
     let mut pending = Input::default();
+    let mut touch = touch::Touch::default();
+    if let Some(sh) = &shot {
+        saves = save::Saves::ephemeral();
+        sh.setup(&mut game, &mut front, &mut panel, &mut show_map, &mut paused, &mut help);
+        camera = game.player.pos;
+    }
 
     loop {
         let time = get_time() as f32;
@@ -87,7 +104,7 @@ async fn main() {
             renderer.world(&view, &game, time);
             draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.0, 0.0, 0.0, 0.65));
             render::label("Loading character...", screen_width() * 0.5 - 130.0, screen_height() * 0.5, 26.0, WHITE);
-            next_frame().await;
+            { if let Some(sh) = &shot { sh.frame(); } next_frame().await };
             continue;
         }
         if front < 2 {
@@ -98,7 +115,9 @@ async fn main() {
                 renderer.world(&render::View::showcase(&game), &game, time);
                 renderer.labels = true;
             } else {
-                renderer.world(&view, &game, time);
+                renderer.labels = false;
+                renderer.world(&render::View::title(time), &game, time);
+                renderer.labels = true;
             }
             if front == 0 {
                 if is_key_pressed(KeyCode::H) {
@@ -146,7 +165,7 @@ async fn main() {
                 }
             }
             audio.play(&mut game.sounds);
-            next_frame().await;
+            { if let Some(sh) = &shot { sh.frame(); } next_frame().await };
             continue;
         }
         online::update(&game);
@@ -250,6 +269,15 @@ async fn main() {
                 let c = vec2(screen_width(), screen_height()) * 0.5;
                 (view.world(c + keys.normalize() * 100.0) - view.world(c)).normalize_or_zero()
             };
+            if touch::enabled() {
+                touch.update();
+                let c = vec2(screen_width(), screen_height()) * 0.5;
+                touch.apply(&game, &mut pending, |d| (view.world(c + d * 100.0) - view.world(c)).normalize_or_zero());
+                // In camp the attack button talks to whoever stands close.
+                if touch.pressed[touch::ATTACK] && game.area == sim::TOWN {
+                    wanted_npc = game.npc_near();
+                }
+            }
             pending.dodge |= is_key_pressed(KeyCode::Space) || is_mouse_button_pressed(MouseButton::Middle);
             pending.life_flask |= is_key_pressed(KeyCode::Key1);
             pending.mana_flask |= is_key_pressed(KeyCode::Key2);
@@ -268,6 +296,7 @@ async fn main() {
         } else {
             acc = 0.0;
             pending = Input::default();
+            touch.reset();
         }
 
         if is_key_pressed(KeyCode::Tab) && !paused {
@@ -276,7 +305,25 @@ async fn main() {
         if show_map {
             hud::map_overlay(&view, &game, time);
         }
-        let (asked, map_click) = hud::draw(&ui_frame, &game, show_map);
+        let (asked, map_click) = if touch::portrait() {
+            match hud::draw_portrait(&ui_frame, &game, show_map) {
+                Some(hud::TopTap::Panel(p)) => (Some(p), false),
+                Some(hud::TopTap::Map) => (None, true),
+                Some(hud::TopTap::Pause) => {
+                    if panel == Panel::None && !help && !game.dead {
+                        paused = !paused;
+                        swallow_click = true;
+                    }
+                    (None, false)
+                }
+                None => (None, false),
+            }
+        } else {
+            hud::draw(&ui_frame, &game, show_map)
+        };
+        if touch::enabled() && playing {
+            hud::touch_controls(&touch, &game);
+        }
         if map_click && !help && !paused && !game.dead {
             show_map = !show_map;
             swallow_click = true;
@@ -329,7 +376,9 @@ async fn main() {
             match panel {
                 Panel::Inventory => ui::inventory(&ui_frame, &mut game),
                 Panel::Gems => {
-                    ui::inventory(&ui_frame, &mut game);
+                    if !touch::portrait() {
+                        ui::inventory(&ui_frame, &mut game);
+                    }
                     ui::gems(&ui_frame, &mut game, &mut gem);
                 }
                 Panel::Passives => ui::passives(&ui_frame, &mut game),
@@ -364,6 +413,6 @@ async fn main() {
             render::label(&format!("{} FPS", get_fps()), 16.0, screen_height() * 0.5, 24.0, WHITE);
         }
         audio.play(&mut game.sounds);
-        next_frame().await
+        { if let Some(sh) = &shot { sh.frame(); } next_frame().await }
     }
 }

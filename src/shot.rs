@@ -1,0 +1,106 @@
+//! Screenshot runs for checking the look: `ASHEN_SHOT=<scene> ASHEN_OUT=<file.png>`.
+//! The scene is staged, a number of frames pass, the frame is saved and the game exits.
+use crate::sim::*;
+use crate::ui::Panel;
+use macroquad::prelude::*;
+use std::cell::Cell;
+
+pub struct Shot {
+    scene: String,
+    out: String,
+    frames: Cell<u32>,
+}
+
+impl Shot {
+    pub fn from_env() -> Option<Shot> {
+        if cfg!(target_arch = "wasm32") {
+            return None;
+        }
+        let scene = std::env::var("ASHEN_SHOT").ok()?;
+        let out = std::env::var("ASHEN_OUT").unwrap_or_else(|_| format!("{scene}.png"));
+        Some(Shot { scene, out, frames: Cell::new(0) })
+    }
+
+    pub fn setup(&self, g: &mut Game, front: &mut u8, panel: &mut Panel, map: &mut bool, paused: &mut bool, help: &mut bool) {
+        let mut rng = crate::rng::Rng::new(7);
+        // A seasoned character so the panels have something to show.
+        g.player.level = 14;
+        g.player.points = 3;
+        g.max_area = 11;
+        g.gold = 1240;
+        for i in 0..4 {
+            g.player.equipped[i] = Some(crate::items::roll_item(&mut rng, 10, 1.0));
+            while g.player.equipped[i].as_ref().unwrap().slot != crate::items::SLOTS[i] {
+                g.player.equipped[i] = Some(crate::items::roll_item(&mut rng, 10, 1.0));
+            }
+        }
+        for _ in 0..17 {
+            g.player.inventory.push(crate::items::roll_item(&mut rng, 10, 0.6));
+        }
+        g.player.gems = vec![crate::items::Support::Pierce, crate::items::Support::Leech, crate::items::Support::Haste];
+        g.player.sockets[FIREBALL][0] = Some(crate::items::Support::Multishot);
+        *front = 2;
+        match self.scene.as_str() {
+            "title" => *front = 0,
+            "select" => *front = 1,
+            "help" => *help = true,
+            "town" => {}
+            "inventory" => *panel = Panel::Inventory,
+            "gems" => *panel = Panel::Gems,
+            "passives" => *panel = Panel::Passives,
+            "character" => *panel = Panel::Character,
+            "options" => *panel = Panel::Options,
+            "vendor" => *panel = Panel::Vendor,
+            "stash" => *panel = Panel::Stash,
+            "world" => *panel = Panel::Waypoint,
+            "pause" => { g.enter_area(3); *paused = true; }
+            "map" => {
+                g.enter_area(3);
+                // Walk partway in so the automap has something to show.
+                for k in 3..34 {
+                    g.player.pos = g.level.at(k as f32 * 2.0).0;
+                    g.update(&Input::default(), 0.0);
+                }
+                g.enemies.clear();
+                *map = true;
+            }
+            "field" => {
+                g.enter_area(3);
+                g.player.pos = g.level.at(26.0).0;
+            }
+            "exit" => {
+                g.enter_area(3);
+                g.enemies.clear();
+                g.player.pos = g.level.back_start() - (g.level.exit() - g.level.back_start()).normalize() * 4.0;
+            }
+            "gate" => {
+                g.enter_area(4);
+                g.enemies.clear();
+                let (neck, d) = g.level.gate();
+                g.player.pos = neck - d * 6.0;
+            }
+            "boss" => {
+                g.enter_area(4);
+                g.enemies.retain(|e| e.kind == Kind::Boss);
+                let (neck, d) = g.level.gate();
+                g.player.pos = g.level.arena() - d * 4.0 + d.perp() * 2.0;
+                let _ = neck;
+            }
+            "death" => { g.enter_area(2); g.dead = true; }
+            _ => {}
+        }
+        let st = g.player.stats();
+        g.player.hp = if self.scene == "boss" { st.max_hp * 0.7 } else { st.max_hp };
+        g.player.mana = st.max_mana * 0.8;
+        g.message.1 = 0.0;
+    }
+
+    pub fn frame(&self) {
+        let n = self.frames.get() + 1;
+        self.frames.set(n);
+        if n == 90 {
+            get_screen_data().export_png(&self.out);
+            std::process::exit(0);
+        }
+    }
+}
