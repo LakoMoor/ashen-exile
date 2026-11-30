@@ -100,6 +100,15 @@ impl Shot {
                 g.player.pos = g.level.arena() - d * 4.0 + d.perp() * 2.0;
                 let _ = neck;
             }
+            "fx" => {
+                g.enter_area(3);
+                g.enemies.clear();
+                g.player.pos = g.level.at(26.0).0;
+                let at = g.player.pos;
+                for (kind, d, r) in [(FxKind::Nova, vec2(-3.5, 3.5), 3.0), (FxKind::Slam, vec2(3.5, -3.5), 2.6), (FxKind::Burst, vec2(4.0, 3.0), 1.6), (FxKind::Swing, vec2(0.0, 0.0), 1.8)] {
+                    g.fx.push(Fx { kind, pos: at + d, radius: r, dir: vec2(1.0, 1.0).normalize(), t: 0.0, life: if kind == FxKind::Swing { 4.2 } else { 3.4 } });
+                }
+            }
             "death" => { g.enter_area(2); g.dead = true; }
             _ => {}
         }

@@ -572,19 +572,35 @@ fn telegraphs(f: &mut Frame, g: &Game) {
 fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3, up: Vec3) {
     for s in &g.shots {
         let c = p3(s.pos, 0.9);
-        let (core, halo) = if s.hostile {
-            (rgb(255, 220, 255), rgb(180, 60, 240))
+        let (core, halo, deep) = if s.hostile {
+            (rgb(255, 220, 255), rgb(180, 60, 240), rgb(90, 20, 140))
         } else {
-            (rgb(255, 240, 180), rgb(255, 104, 24))
+            (rgb(255, 244, 200), rgb(255, 120, 28), rgb(200, 40, 10))
         };
-        f.solid.blob(c, Vec3::splat(0.13), 0.0, 1, core, GLOW);
+        let seed = (s.pos.x * 7.0 + s.pos.y * 13.0) as i32 as u32;
+        f.solid.blob(c, Vec3::splat(0.14), 0.0, 1, core, GLOW);
         let back = vec3(s.vel.x, 0.0, s.vel.y).normalize_or_zero();
-        for i in 0..6 {
-            let t = i as f32 / 6.0;
-            let wob = vec3(0.0, (time * 30.0 + i as f32).sin() * 0.05, 0.0);
-            f.glow.sprite(c - back * t * 1.1 + wob, 0.55 * (1.0 - t * 0.7), right, up, alpha(halo, 0.9 * (1.0 - t)));
+        // Flickering head of flame.
+        for i in 0..5u32 {
+            let j = vec3(hash(seed + i * 3) - 0.5, hash(seed + i * 3 + 1) * 0.6, hash(seed + i * 3 + 2) - 0.5) * 0.35;
+            f.glow.sprite(c + j, 0.32 + hash(seed + i) * 0.2, right, up, alpha(halo, 0.7));
         }
-        lights.add(c, 4.5, halo, 1.4);
+        // A tapering tail that sheds embers and smoke.
+        for i in 0..10 {
+            let t = i as f32 / 10.0;
+            let wob = vec3(0.0, (time * 30.0 + i as f32).sin() * 0.06 + t * 0.25, 0.0);
+            let col = if t < 0.5 { halo } else { deep };
+            f.glow.sprite(c - back * t * 1.8 + wob, 0.6 * (1.0 - t * 0.75), right, up, alpha(col, 0.85 * (1.0 - t)));
+        }
+        for i in 0..6u32 {
+            let t = (time * 3.0 + hash(i * 17)).fract();
+            let side = vec3(hash(i * 5 + seed) - 0.5, 0.0, hash(i * 7 + seed) - 0.5) * 0.9 * t;
+            f.glow.sprite(c - back * (0.4 + t * 2.2) + side + Vec3::Y * t * 0.6, 0.07, right, up, alpha(rgb(255, 210, 120), 1.0 - t));
+            if !s.hostile {
+                f.smoke.sprite(c - back * (1.2 + t * 2.0) + Vec3::Y * (0.2 + t * 0.8), 0.3 + t * 0.4, right, up, alpha(rgb(60, 50, 46), 0.25 * (1.0 - t)));
+            }
+        }
+        lights.add(c, 5.0, halo, 1.6);
     }
 
     for fx in &g.fx {
@@ -593,17 +609,33 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
         match fx.kind {
             FxKind::Swing => {
                 let base = fx.dir.y.atan2(fx.dir.x);
-                let end = (k * 2.0).min(1.0);
-                for i in 0..14 {
-                    let ang = |j: i32| Vec2::from_angle(base - 1.2 + j as f32 / 14.0 * 2.4 * end);
+                let end = (k * 2.2).min(1.0);
+                let n = 20;
+                for i in 0..n {
+                    let ang = |j: i32| Vec2::from_angle(base - 1.3 + j as f32 / n as f32 * 2.6 * end);
                     let (d0, d1) = (ang(i), ang(i + 1));
+                    let lead = i as f32 / n as f32;
+                    // Broad, fading trail.
                     let q = [
-                        p3(fx.pos + d0 * fx.radius * 0.55, 0.9),
+                        p3(fx.pos + d0 * fx.radius * 0.4, 0.85),
                         p3(fx.pos + d0 * fx.radius, 1.0),
                         p3(fx.pos + d1 * fx.radius, 1.0),
-                        p3(fx.pos + d1 * fx.radius * 0.55, 0.9),
+                        p3(fx.pos + d1 * fx.radius * 0.4, 0.85),
                     ];
-                    f.marks.quad(q, [Vec2::ZERO; 4], Vec3::Y, alpha(rgb(255, 232, 196), a * i as f32 / 14.0), PLAIN);
+                    f.marks.quad(q, [Vec2::ZERO; 4], Vec3::Y, alpha(rgb(255, 196, 140), a * lead * lead * 0.6), PLAIN);
+                    // Bright cutting edge.
+                    let q = [
+                        p3(fx.pos + d0 * fx.radius * 0.9, 1.0),
+                        p3(fx.pos + d0 * fx.radius * 1.04, 1.02),
+                        p3(fx.pos + d1 * fx.radius * 1.04, 1.02),
+                        p3(fx.pos + d1 * fx.radius * 0.9, 1.0),
+                    ];
+                    f.marks.quad(q, [Vec2::ZERO; 4], Vec3::Y, alpha(rgb(255, 250, 235), a * lead), PLAIN);
+                }
+                let tip = fx.pos + Vec2::from_angle(base - 1.3 + 2.6 * end) * fx.radius;
+                for i in 0..5u32 {
+                    let d = vec3(hash(i) - 0.5, hash(i + 9), hash(i + 4) - 0.5) * k * 1.2;
+                    f.glow.sprite(p3(tip, 1.0) + d, 0.08, right, up, alpha(rgb(255, 220, 160), a));
                 }
             }
             FxKind::Nova => {
@@ -618,6 +650,11 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
                     f.solid.limb(base, tip, 0.11 * a, 0.0, 4, rgb(205, 238, 255), GLOW);
                     f.glow.sprite(base + Vec3::Y * 0.3, 0.5, right, up, alpha(ice, a * 0.45));
                 }
+                // Snow and frost motes drifting up from the wave.
+                for i in 0..30u32 {
+                    let d = Vec2::from_angle(i as f32 * 0.2094 + hash(i) * 0.3) * r * (0.4 + hash(i + 3) * 0.6);
+                    f.glow.sprite(p3(fx.pos + d, 0.2 + k * (0.6 + hash(i + 8) * 1.4)), 0.07, right, up, alpha(rgb(235, 250, 255), a));
+                }
                 lights.add(p3(fx.pos, 1.2), fx.radius * 2.0, ice, a * 1.6);
             }
             FxKind::Slam | FxKind::EnemySlam => {
@@ -631,16 +668,43 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
                     f.solid.blob(p3(fx.pos + d, h), Vec3::splat(0.14 * a), 0.4, i, rgb(110, 96, 80), PLAIN);
                     f.smoke.sprite(p3(fx.pos + d, 0.35), 0.5 + k, right, up, alpha(rgb(150, 128, 104), a * 0.4));
                 }
+                // Cracks split from the impact and glow as they cool.
+                for i in 0..9u32 {
+                    let mut at = fx.pos;
+                    let mut dir = Vec2::from_angle(i as f32 * 0.698 + hash(i + 40) * 0.4);
+                    let reach = fx.radius * (0.7 + hash(i + 50) * 0.4) * (k * 3.0).min(1.0);
+                    let steps = 4;
+                    for j in 0..steps {
+                        dir = Vec2::from_angle(dir.y.atan2(dir.x) + (hash(i * 7 + j) - 0.5) * 0.7);
+                        let next = at + dir * reach / steps as f32;
+                        let w = 0.09 * (1.0 - j as f32 / steps as f32) + 0.02;
+                        let side = (next - at).perp().normalize_or_zero() * w;
+                        let q = [p3(at - side, 0.07), p3(at + side, 0.07), p3(next + side, 0.07), p3(next - side, 0.07)];
+                        f.marks.quad(q, [Vec2::ZERO; 4], Vec3::Y, alpha(rgb(20, 12, 8), a * 0.9), PLAIN);
+                        let q = [p3(at - side * 0.4, 0.075), p3(at + side * 0.4, 0.075), p3(next + side * 0.4, 0.075), p3(next - side * 0.4, 0.075)];
+                        f.marks.quad(q, [Vec2::ZERO; 4], Vec3::Y, alpha(c, a), PLAIN);
+                        at = next;
+                    }
+                }
                 lights.add(p3(fx.pos, 1.0), fx.radius * 2.2, c, a * 2.0);
             }
             FxKind::Burst => {
-                for i in 0..14u32 {
-                    let d = Vec2::from_angle(i as f32 * 0.449 + fx.pos.x) * fx.radius * k.sqrt() * (0.5 + hash(i));
-                    let h = 0.8 + (hash(i + 7) - 0.3) * k * 2.0;
-                    f.glow.sprite(p3(fx.pos + d, h), 0.18 * a + 0.04, right, up, alpha(rgb(255, 150, 60), a));
+                // Layered fireball: white core, orange body, red rim, then smoke rising.
+                let grow = k.sqrt();
+                f.marks.ring(p3(fx.pos, 0.05), 0.0, fx.radius * (0.6 + grow * 0.5), alpha(rgb(24, 14, 10), 0.55 * a));
+                f.glow.sprite(p3(fx.pos, 0.9), fx.radius * (0.4 + grow * 0.9), right, up, alpha(rgb(200, 50, 16), a * 0.7));
+                f.glow.sprite(p3(fx.pos, 0.9), fx.radius * (0.3 + grow * 0.6), right, up, alpha(rgb(255, 140, 40), a * 0.9));
+                f.glow.sprite(p3(fx.pos, 0.9), fx.radius * 0.35 * (1.0 - k), right, up, alpha(rgb(255, 245, 210), a));
+                for i in 0..20u32 {
+                    let d = Vec2::from_angle(i as f32 * 0.314 + fx.pos.x) * fx.radius * grow * (0.5 + hash(i) * 0.8);
+                    let h = 0.8 + (hash(i + 7) - 0.2) * k * 2.4 - k * k * 1.2;
+                    f.glow.sprite(p3(fx.pos + d, h.max(0.1)), 0.12 * a + 0.03, right, up, alpha(rgb(255, 190, 90), a));
                 }
-                f.glow.sprite(p3(fx.pos, 0.8), fx.radius * (0.5 + k), right, up, alpha(rgb(255, 120, 40), a * 0.8));
-                lights.add(p3(fx.pos, 1.0), 4.0, rgb(255, 130, 40), a * 1.4);
+                for i in 0..6u32 {
+                    let d = Vec2::from_angle(i as f32 * 1.05 + fx.pos.y) * fx.radius * 0.5 * grow;
+                    f.smoke.sprite(p3(fx.pos + d, 0.9 + k * 1.8), 0.5 + k * 0.9, right, up, alpha(rgb(54, 46, 42), 0.5 * a * k.min(0.5) * 2.0));
+                }
+                lights.add(p3(fx.pos, 1.0), 5.5, rgb(255, 130, 40), a * 2.0);
             }
             FxKind::Heal => {
                 let red = rgb(255, 90, 90);
