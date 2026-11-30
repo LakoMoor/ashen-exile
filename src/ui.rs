@@ -774,7 +774,7 @@ pub fn gems(ui: &Ui, g: &mut Game, selected: &mut Option<usize>) {
 
 pub fn passives(ui: &Ui, g: &mut Game) {
     let ui = &ui.fit(760.0);
-    let r = window(ui, 760.0, 480.0, &format!("Passive Tree  -  {} point(s)", g.player.points));
+    let r = window(ui, 760.0, 480.0, &match g.player.points { 0 => "Passive Tree".to_string(), 1 => "Passive Tree  ·  1 point".to_string(), n => format!("Passive Tree  ·  {} points", n) });
     let c = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 10.0);
     let at = |i: usize| c + vec2(TREE[i].pos.0 * 108.0, TREE[i].pos.1 * 100.0);
     let sc = ui.s;

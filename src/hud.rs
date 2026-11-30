@@ -736,6 +736,16 @@ thread_local! {
 }
 
 thread_local! {
+    /// Set while a window, the map or the pause menu covers the screen.
+    static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Title splashes stay hidden while something covers the screen.
+pub fn set_quiet(q: bool) {
+    QUIET.with(|c| c.set(q));
+}
+
+thread_local! {
     static AREA_SEEN: std::cell::Cell<(u32, f64)> = const { std::cell::Cell::new((u32::MAX, 0.0)) };
 }
 
@@ -749,7 +759,7 @@ fn area_splash(g: &Game) {
         c.get()
     });
     let t = (now - t0) as f32;
-    if t > 3.5 || g.dead {
+    if t > 3.5 || g.dead || QUIET.with(|c| c.get()) {
         return;
     }
     let a = ((t - 0.2) / 0.5).clamp(0.0, 1.0) * ((3.5 - t) / 0.9).min(1.0);
@@ -782,6 +792,9 @@ fn boss_splash(g: &Game) {
         c.get()
     });
     let Some(t0) = woke else { return };
+    if QUIET.with(|c| c.get()) {
+        return;
+    }
     let t = (now - t0) as f32;
     if t > 4.0 {
         return;
