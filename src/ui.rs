@@ -367,6 +367,39 @@ fn slot_box(ui: &Ui, b: Rect, tint: Option<Color>, hover: bool) {
 
 /// Drawn picture of an item, by slot, with the rarity in its gem or trim.
 /// The art varies by a hash of the name so two swords do not look alike.
+/// A round-bellied flask with a cork, filled to `fill` with `liquid`.
+fn bottle(ui: &Ui, b: Rect, fill: f32, liquid: Color) {
+    let s = ui.s;
+    let cx = (b.x + b.w / 2.0) * s;
+    let r = b.w * 0.36 * s;
+    let cy = (b.y + b.h) * s - r - 8.0 * s;
+    let neck_w = r * 0.6;
+    let neck_top = (b.y + 16.0) * s;
+    let rim = Color::new(0.36, 0.33, 0.3, 1.0);
+    let glass = Color::new(0.11, 0.1, 0.11, 1.0);
+    draw_circle(cx, cy, r + 2.0 * s, rim);
+    draw_rectangle(cx - neck_w / 2.0 - 2.0 * s, neck_top, neck_w + 4.0 * s, cy - neck_top, rim);
+    draw_circle(cx, cy, r, glass);
+    draw_rectangle(cx - neck_w / 2.0, neck_top, neck_w, cy - neck_top, glass);
+    let bottom = cy + r;
+    let level = bottom - (bottom - neck_top - 2.0 * s) * fill;
+    let step = 2.0 * s;
+    let mut y = bottom - step;
+    while y + step > level {
+        let dy = y + step / 2.0 - cy;
+        let half = if y > cy - r * 0.75 { (r * r - dy * dy).max(0.0).sqrt() } else { neck_w / 2.0 };
+        let half = half.max(if y < cy { neck_w / 2.0 } else { 0.0 });
+        let t = (bottom - y) / (bottom - neck_top);
+        let k = 0.55 + t * 0.45;
+        let top = y.max(level);
+        draw_rectangle(cx - half + 1.0 * s, top, (half - 1.0 * s) * 2.0, y + step - top, Color::new(liquid.r * k, liquid.g * k, liquid.b * k, 1.0));
+        y -= step;
+    }
+    draw_circle(cx - r * 0.4, cy - r * 0.35, r * 0.25, Color::new(1.0, 1.0, 1.0, 0.2));
+    draw_rectangle(cx - neck_w / 2.0 - 3.0 * s, neck_top - 2.0 * s, neck_w + 6.0 * s, 4.0 * s, BRONZE);
+    draw_rectangle(cx - neck_w / 2.0 + 1.0 * s, neck_top - 13.0 * s, neck_w - 2.0 * s, 12.0 * s, Color::new(0.55, 0.4, 0.25, 1.0));
+}
+
 #[derive(Clone, Copy)]
 enum Ghost {
     Helm,
@@ -585,15 +618,15 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
             None => slot_ghost(ui, *b, [Ghost::Sword, Ghost::Chest, Ghost::Ring, Ghost::Amulet][k.min(3)]),
         }
     }
-    // Flask belt.
-    let fy = top + 30.0 + 6.2 * cell;
+    // Flask belt, between the boots and gloves, kept clear of the backpack.
+    let fy = top + 18.0 + 5.1 * cell;
+    let grid_top = r.y + r.h - 5.0 * cell - 44.0;
+    let fh = (grid_top - 8.0 - fy).min(cell * 1.8);
     for (i, fill) in g.player.flasks.iter().enumerate() {
-        let b = Rect::new(cx - cell * 1.1 + i as f32 * cell * 1.2, fy, cell, cell * 1.8);
+        let b = Rect::new(cx - cell * 1.1 + i as f32 * cell * 1.2, fy, cell, fh);
         slot_box(ui, b, None, false);
-        let col = if i == 0 { Color::new(0.8, 0.1, 0.08, 1.0) } else { Color::new(0.15, 0.3, 0.9, 1.0) };
-        let h = (b.h - 16.0) * (fill / 3.0).clamp(0.0, 1.0);
-        ui.rect(Rect::new(b.x + 8.0, b.y + b.h - 6.0 - h, b.w - 16.0, h), col);
-        ui.border(Rect::new(b.x + 7.0, b.y + 8.0, b.w - 14.0, b.h - 14.0), Color::new(0.6, 0.6, 0.65, 0.6));
+        let col = if i == 0 { Color::new(0.84, 0.14, 0.1, 1.0) } else { Color::new(0.16, 0.36, 0.88, 1.0) };
+        bottle(ui, b, (fill / 3.0).clamp(0.0, 1.0), col);
     }
     // Backpack grid, 12 by 5.
     let gx = r.x + (r.w - 12.0 * cell) / 2.0;
