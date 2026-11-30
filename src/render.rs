@@ -1234,8 +1234,31 @@ fn grade(g: &Game) {
         indices.extend([i * 2, i * 2 + 1, j * 2 + 1, i * 2, j * 2 + 1, j * 2]);
     }
     draw_mesh(&Mesh { vertices, indices, texture: None });
-    // Cold air toward the top of the screen; a faint ember tint in camp.
-    let _ = g;
+    // Low life: the edges of the screen throb red, faster as death nears.
+    let max = g.player.stats().max_hp.max(1.0);
+    let frac = (g.player.hp / max).clamp(0.0, 1.0);
+    if frac < 0.35 && !g.dead {
+        let danger = 1.0 - frac / 0.35;
+        let t = get_time() as f32;
+        let beat = (t * (4.0 + danger * 4.0)).sin() * 0.5 + 0.5;
+        let a = (0.45 + 0.4 * danger) * (0.5 + 0.5 * beat);
+        let mut vertices = vec![];
+        let mut indices: Vec<u16> = vec![];
+        for i in 0..rings {
+            let ang = i as f32 / rings as f32 * std::f32::consts::TAU;
+            let d = vec2(ang.cos(), ang.sin());
+            let inner = c + d * vec2(w * 0.34, h * 0.3);
+            let outer = c + d * vec2(w * 0.72, h * 0.74);
+            vertices.push(Vertex::new(inner.x, inner.y, 0.0, 0.0, 0.0, Color::new(0.5, 0.0, 0.0, 0.0)));
+            vertices.push(Vertex::new(outer.x, outer.y, 0.0, 0.0, 0.0, Color::new(0.75, 0.05, 0.02, a)));
+        }
+        for i in 0..rings as u16 {
+            let j = (i + 1) % rings as u16;
+            indices.extend([i * 2, i * 2 + 1, j * 2 + 1, i * 2, j * 2 + 1, j * 2]);
+        }
+        draw_mesh(&Mesh { vertices, indices, texture: None });
+    }
+    // Cold air toward the top of the screen.
     let (top, bottom) = (Color::new(0.04, 0.08, 0.12, 0.22), Color::new(0.04, 0.08, 0.12, 0.0));
     let v = |x: f32, y: f32, c: Color| Vertex::new(x, y, 0.0, 0.0, 0.0, c);
     draw_mesh(&Mesh {

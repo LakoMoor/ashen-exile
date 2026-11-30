@@ -116,11 +116,12 @@ impl Shot {
                     g.fx.push(Fx { kind, pos: at + d, radius: r, dir: vec2(1.0, 1.0).normalize(), t: 0.0, life: if kind == FxKind::Swing { 4.2 } else { 3.4 } });
                 }
             }
+            "lowlife" => { g.enter_area(3); g.enemies.clear(); g.player.pos = g.level.at(26.0).0; }
             "death" => { g.enter_area(2); g.dead = true; }
             _ => {}
         }
         let st = g.player.stats();
-        g.player.hp = if self.scene == "boss" { st.max_hp * 0.7 } else { st.max_hp };
+        g.player.hp = match self.scene.as_str() { "boss" => st.max_hp * 0.7, "lowlife" => st.max_hp * 0.12, _ => st.max_hp };
         g.player.mana = st.max_mana * 0.8;
         g.message.1 = 0.0;
     }
