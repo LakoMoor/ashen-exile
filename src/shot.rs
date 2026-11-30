@@ -73,6 +73,15 @@ impl Shot {
                     g.drops.push(Drop { pos: g.player.pos + vec2(1.5 + k as f32 * 1.4, -1.0), loot: Loot::Item(it) });
                 }
             }
+            "bestiary" => {
+                g.enter_area(3);
+                g.enemies.clear();
+                g.player.pos = g.level.at(26.0).0;
+                let at = g.player.pos;
+                for (k, kind) in [Kind::Skeleton, Kind::Archer, Kind::Brute, Kind::Skeleton].into_iter().enumerate() {
+                    g.spawn(kind, at + vec2(2.0 + k as f32 * 1.6, -1.5 + k as f32 * 1.6), None);
+                }
+            }
             "exit" => {
                 g.enter_area(3);
                 g.enemies.clear();

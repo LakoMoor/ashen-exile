@@ -178,19 +178,47 @@ pub fn enemy(b: &mut Builder, kind: Kind, p: &Pose) {
                 }
             }
             m.limb((-0.14, 0.74 + y, 0.0), (0.14, 0.74 + y, 0.0), 0.09, 0.09, bone);
+            // Rags: a torn loincloth and a strip of cloth over one shoulder.
+            let rag = rgb(70, 56, 44);
+            m.slab((0.0, 0.6 + y, 0.08), (0.13, 0.16, 0.02), rag);
+            m.slab((0.0, 0.58 + y, -0.08), (0.14, 0.18, 0.02), rgb(56, 44, 36));
+            m.limb((0.2, 1.3 + y, 0.02), (-0.12, 0.8 + y, 0.08), 0.035, 0.03, rag);
             m.ball((0.0, 1.48 + y, 0.03), 0.17, bone);
+            // Jaw and dark eye sockets.
+            m.slab((0.0, 1.36 + y, 0.1), (0.1, 0.04, 0.07), rgb(178, 168, 142));
+            let variant = crate::mesh::hash((p.at.x * 13.0 + p.at.z * 7.0).abs() as u32);
+            if variant < 0.45 {
+                // A rusted kettle helm.
+                let rust = rgb(96, 70, 52);
+                m.slab((0.0, 1.58 + y, 0.02), (0.2, 0.09, 0.2), rust);
+                m.limb((0.0, 1.55 + y, 0.02), (0.0, 1.55 + y, 0.02), 0.27, 0.27, rgb(76, 56, 42));
+            }
             for x in [-0.065f32, 0.065] {
                 m.glow((x, 1.5 + y, 0.18), 0.032, eye);
             }
             if kind == Kind::Skeleton {
                 let hand = (0.4, 1.0 + y + k * 0.55, 0.2 - k * 0.25);
                 m.limb((0.26, 1.2 + y, 0.0), hand, 0.05, 0.04, bone);
-                m.limb(hand, (hand.0, hand.1 + 0.45 + k * 0.2, hand.2 + 0.55 - k * 0.8), 0.05, 0.015, rgb(140, 104, 80));
                 m.limb((-0.26, 1.2 + y, 0.0), (-0.38, 0.95 + y, 0.2), 0.05, 0.04, bone);
-                m.limb((-0.38, 0.96 + y, 0.24), (-0.38, 0.96 + y, 0.32), 0.27, 0.22, rgb(98, 68, 48));
-                m.ball((-0.38, 0.96 + y, 0.34), 0.07, rgb(120, 114, 104));
+                // Round shield: planks, an iron rim and a boss.
+                m.limb((-0.38, 0.98 + y, 0.25), (-0.38, 0.98 + y, 0.3), 0.3, 0.3, rgb(82, 58, 40));
+                m.limb((-0.38, 0.98 + y, 0.3), (-0.38, 0.98 + y, 0.31), 0.31, 0.31, rgb(60, 56, 54));
+                m.limb((-0.38, 0.98 + y, 0.31), (-0.38, 0.98 + y, 0.32), 0.26, 0.26, rgb(96, 68, 46));
+                m.ball((-0.38, 0.98 + y, 0.34), 0.08, rgb(130, 124, 112));
+                // A notched blade instead of a stick.
+                let tip = (hand.0, hand.1 + 0.5 + k * 0.2, hand.2 + 0.6 - k * 0.85);
+                m.limb(hand, tip, 0.045, 0.012, rgb(150, 146, 138));
+                m.limb((hand.0 - 0.09, hand.1 + 0.04, hand.2 + 0.03), (hand.0 + 0.09, hand.1 + 0.04, hand.2 + 0.03), 0.025, 0.025, rgb(90, 70, 50));
             } else {
-                m.ball((0.0, 1.56 + y, -0.04), 0.19, rgb(54, 82, 50));
+                // Hood and a ragged cape, a quiver of arrows on the back.
+                let green = rgb(48, 70, 44);
+                m.ball((0.0, 1.56 + y, -0.04), 0.2, green);
+                m.limb((0.0, 1.66 + y, -0.08), (0.0, 1.82 + y, -0.26), 0.12, 0.0, green);
+                m.limb((0.0, 1.36 + y, -0.12), (0.0, 0.7 + y, -0.32 - p.moving * 0.2), 0.16, 0.24, rgb(40, 56, 38));
+                m.limb((0.12, 0.95 + y, -0.18), (0.2, 1.5 + y, -0.2), 0.07, 0.08, rgb(90, 60, 38));
+                for dx in [0.13f32, 0.19, 0.25] {
+                    m.limb((dx, 1.5 + y, -0.2), (dx + 0.02, 1.64 + y, -0.21), 0.012, 0.012, rgb(220, 210, 190));
+                }
                 let wood = rgb(132, 92, 56);
                 let grip = (-0.1, 1.18 + y, 0.52);
                 m.limb((-0.26, 1.2 + y, 0.0), grip, 0.05, 0.04, bone);
@@ -217,6 +245,26 @@ pub fn enemy(b: &mut Builder, kind: Kind, p: &Pose) {
             for (x, z) in [(-0.2, -0.3), (0.15, -0.36), (0.0, -0.2)] {
                 m.limb((x, 1.4 + y, z), (x * 1.3, 1.82 + y, z - 0.2), 0.08, 0.0, bone);
             }
+            // A beast skull worn as a helm, with curling horns.
+            m.slab((0.0, 1.46 + y, 0.46), (0.17, 0.1, 0.16), bone);
+            for side in [-1.0f32, 1.0] {
+                m.limb((side * 0.14, 1.5 + y, 0.4), (side * 0.36, 1.66 + y, 0.3), 0.06, 0.045, bone);
+                m.limb((side * 0.36, 1.66 + y, 0.3), (side * 0.4, 1.78 + y, 0.48), 0.045, 0.0, bone);
+                // Tusks.
+                m.limb((side * 0.08, 1.24 + y, 0.6), (side * 0.12, 1.38 + y, 0.7), 0.03, 0.0, rgb(230, 220, 196));
+            }
+            // Rusted plates strapped to the shoulders and chest, a chain across.
+            let rust = rgb(102, 72, 52);
+            for side in [-1.0f32, 1.0] {
+                m.slab((side * 0.46, 1.36 + y, 0.06), (0.2, 0.1, 0.22), rust);
+                m.limb((side * 0.46, 1.44 + y, 0.06), (side * 0.52, 1.62 + y, 0.02), 0.04, 0.0, rgb(150, 146, 138));
+            }
+            m.slab((0.0, 1.06 + y, 0.32), (0.26, 0.2, 0.06), rgb(86, 62, 46));
+            for i in 0..7 {
+                let t = i as f32 / 6.0;
+                m.ball((-0.4 + t * 0.8, 1.38 - t * 0.5 + y, 0.36 - (t - 0.5).abs() * 0.2), 0.035, rgb(110, 108, 104));
+            }
+            m.limb((-0.3, 0.62 + y, 0.18), (0.3, 0.62 + y, 0.18), 0.06, 0.06, rgb(60, 46, 36));
             m.limb((-0.5, 1.2 + y, 0.05), (-0.72, 0.5 + y, 0.3), 0.18, 0.13, flesh);
             m.ball((-0.72, 0.46 + y, 0.32), 0.15, flesh);
             let hand = (0.66, 0.72 + y + k * 1.0, 0.42 - k * 0.35);
@@ -224,6 +272,10 @@ pub fn enemy(b: &mut Builder, kind: Kind, p: &Pose) {
             let head = (0.68, hand.1 + 0.15 + k * 0.5, hand.2 + 0.65 - k * 0.7);
             m.limb(hand, head, 0.07, 0.07, rgb(92, 64, 44));
             m.ball(head, 0.27, rgb(124, 118, 108));
+            // Spikes on the maul.
+            for (dx, dy, dz) in [(0.3, 0.0, 0.0), (-0.3, 0.0, 0.0), (0.0, 0.3, 0.0), (0.0, 0.0, 0.3)] {
+                m.limb(head, (head.0 + dx, head.1 + dy, head.2 + dz), 0.06, 0.0, rgb(150, 146, 138));
+            }
         }
         Kind::Boss => {
             let hide = rgb(92, 62, 62);
