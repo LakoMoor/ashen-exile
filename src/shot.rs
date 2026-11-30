@@ -26,6 +26,7 @@ impl Shot {
         // A seasoned character so the panels have something to show.
         g.player.level = 14;
         g.player.points = 3;
+        g.player.xp = g.player.xp_needed() * 62 / 100;
         g.max_area = 11;
         g.gold = 1240;
         for i in 0..4 {

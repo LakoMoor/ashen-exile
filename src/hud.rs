@@ -522,11 +522,29 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
     let bc = pen(Anchor::BottomCenter);
     bc.rect(596.0, 1105.0, 808.0, 20.0, rgb(14, 12, 11));
     bc.shade(600.0, 1109.0, 800.0, 12.0, rgb(40, 34, 28), rgb(20, 18, 15));
-    bc.shade(600.0, 1109.0, 800.0 * pl.xp as f32 / pl.xp_needed() as f32, 12.0, rgb(238, 200, 124), rgb(140, 104, 52));
-    for i in 0..=20 {
-        bc.line((600.0 + i as f32 * 40.0, 1106.0), (600.0 + i as f32 * 40.0, 1124.0), 2.0, BRONZE);
+    let xf = (pl.xp as f32 / pl.xp_needed() as f32).clamp(0.0, 1.0);
+    let fw = 800.0 * xf;
+    bc.shade(600.0, 1109.0, fw, 12.0, rgb(238, 200, 124), rgb(120, 86, 40));
+    bc.rect(600.0, 1110.0, fw, 2.0, alpha(rgb(255, 240, 200), 0.45));
+    if xf > 0.0 {
+        // A bright leading edge that breathes.
+        let pulse = 0.6 + (get_time() as f32 * 3.0).sin() * 0.25;
+        bc.rect(600.0 + fw - 3.0, 1109.0, 3.0, 12.0, alpha(rgb(255, 248, 220), pulse));
+        glow(bc, 600.0 + fw, 1115.0, 14.0, rgb(255, 210, 120));
     }
-    bc.line((596.0, 1106.0), (1404.0, 1106.0), 2.0, BRONZE);
+    // Tenths marked with fine notches, the half with a stronger one.
+    for i in 1..10 {
+        let x = 600.0 + i as f32 * 80.0;
+        let (w, c) = if i == 5 { (2.5, BRONZE) } else { (1.5, alpha(BRONZE, 0.7)) };
+        bc.line((x, 1109.0), (x, 1121.0), w, c);
+    }
+    for y in [1106.0, 1124.0] {
+        bc.line((596.0, y), (1404.0, y), 2.0, BRONZE);
+    }
+    for x in [596.0, 1404.0] {
+        bc.circle(x, 1115.0, 6.0, BRONZE);
+        bc.circle(x, 1115.0, 3.0, rgb(40, 30, 20));
+    }
     if bc.mouse_in(600.0, 1100.0, 800.0, 25.0) {
         tip = Some((format!("Level {}", pl.level), vec![format!("Experience {} / {}", pl.xp, pl.xp_needed()), format!("Area {}", g.area)]));
     }
