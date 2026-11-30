@@ -584,7 +584,12 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
                 }
                 let bowl = c + vec3(0.0, 0.95 * sz, 0.0);
                 b.limb(bowl - vec3(0.0, 0.15 * sz, 0.0), bowl + vec3(0.0, 0.1 * sz, 0.0), 0.22 * sz, 0.42 * sz, 9, iron, PLAIN);
-                b.blob(bowl + vec3(0.0, 0.08 * sz, 0.0), vec3(0.34, 0.1, 0.34) * sz, 0.3, k, rgb(255, 120, 40), GLOW);
+                b.blob(bowl + vec3(0.0, 0.06 * sz, 0.0), vec3(0.36, 0.08, 0.36) * sz, 0.3, k, rgb(120, 30, 14), GLOW);
+                for j in 0..6u32 {
+                    let o = Vec2::from_angle(j as f32 * 1.05 + r(k + j)) * (0.08 + r(k + j + 7) * 0.2) * sz;
+                    let hot = if j % 2 == 0 { rgb(255, 170, 60) } else { rgb(220, 80, 26) };
+                    b.blob(bowl + vec3(o.x, 0.1 * sz, o.y), vec3(0.08, 0.06, 0.08) * sz, 0.4, k + j, hot, GLOW);
+                }
                 fires.push(bowl + vec3(0.0, 0.3 * sz, 0.0));
             }
         }
@@ -1186,12 +1191,32 @@ impl Renderer {
         atmosphere(&mut frame, g, time, right, up, &mist);
         // The nearest braziers light the path.
         if let Some(t) = &self.terrain {
-            let mut fires: Vec<Vec3> = t.fires.iter().copied().filter(|f| vec2(f.x, f.z).distance(g.player.pos) < 14.0).collect();
+            let mut fires: Vec<Vec3> = t.fires.iter().copied().filter(|f| vec2(f.x, f.z).distance(g.player.pos) < 24.0).collect();
             fires.sort_by(|a, b| vec2(a.x, a.z).distance(g.player.pos).total_cmp(&vec2(b.x, b.z).distance(g.player.pos)));
-            for f in fires.into_iter().take(3) {
+            for (n, f) in fires.into_iter().enumerate() {
                 let flicker = 0.85 + 0.15 * (time * 9.0 + f.x).sin() * (time * 5.3 + f.z).cos();
-                lights.add(f, 5.0, rgb(255, 130, 50), 1.0 * flicker);
-                frame.glow.sprite(f, 0.55 * flicker, right, up, alpha(rgb(255, 140, 50), 0.75));
+                if n < 3 {
+                    lights.add(f, 5.0, rgb(255, 130, 50), 1.0 * flicker);
+                }
+                frame.glow.sprite(f - vec3(0.0, 0.1, 0.0), 0.8 * flicker, right, up, alpha(rgb(255, 120, 40), 0.5));
+                // Tongues of flame licking up from the bowl, each on its own cycle.
+                let seed = (f.x * 13.0 + f.z * 7.0) as u32;
+                for j in 0..6u32 {
+                    let t = (time * (1.6 + hash(seed + j) * 0.8) + hash(seed + j + 9)) % 1.0;
+                    let o = Vec2::from_angle(hash(seed + j + 3) * 6.28) * 0.12 * (1.0 - t);
+                    let at = f + vec3(o.x * 1.5, -0.25 + t * 1.1, o.y * 1.5);
+                    let c = if t < 0.35 { rgb(255, 230, 150) } else if t < 0.7 { rgb(255, 150, 50) } else { rgb(220, 70, 30) };
+                    frame.glow.sprite(at, 0.5 * (1.0 - t * 0.6), right, up, alpha(c, 0.95 * (1.0 - t)));
+                }
+                // Sparks drifting up and away.
+                for j in 0..3u32 {
+                    let t = (time * 0.6 + hash(seed + 20 + j)) % 1.0;
+                    let o = Vec2::from_angle(hash(seed + 30 + j) * 6.28 + t * 2.0) * t * 0.4;
+                    frame.glow.sprite(f + vec3(o.x, t * 1.8, o.y), 0.06, right, up, alpha(rgb(255, 190, 90), 1.0 - t));
+                }
+                if n >= 3 {
+                    continue;
+                }
                 frame.smoke.sprite(f + vec3(0.0, 0.8 + (time * 0.7 + f.x).sin() * 0.2, 0.0), 0.7, right, up, alpha(rgb(40, 34, 32), 0.35));
             }
         }
