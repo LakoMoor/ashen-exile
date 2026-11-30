@@ -344,38 +344,106 @@ fn docked(ui: &Ui, right: bool, title: &str) -> Rect {
 fn slot_box(ui: &Ui, b: Rect, tint: Option<Color>, hover: bool) {
     ui.rect(b, Color::new(0.03, 0.03, 0.035, 1.0));
     if let Some(c) = tint {
-        ui.rect(Rect::new(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0), Color::new(c.r * 0.22, c.g * 0.22, c.b * 0.28, 1.0));
+        ui.grad(Rect::new(b.x + 2.0, b.y + 2.0, b.w - 4.0, b.h - 4.0), Color::new(c.r * 0.1, c.g * 0.1, c.b * 0.14, 1.0), Color::new(c.r * 0.26, c.g * 0.26, c.b * 0.32, 1.0));
     }
     ui.border(b, if hover { GOLD_TEXT } else { Color::new(0.22, 0.2, 0.2, 1.0) });
 }
 
-/// Drawn glyph for an item, by slot, tinted by rarity.
+/// Drawn picture of an item, by slot, with the rarity in its gem or trim.
+/// The art varies by a hash of the name so two swords do not look alike.
 fn item_glyph(ui: &Ui, b: Rect, it: &Item) {
     let c = rarity_color(it.rarity);
-    let metal = Color::new(0.72, 0.7, 0.66, 1.0);
-    let (cx, cy, k) = ((b.x + b.w / 2.0) * ui.s, (b.y + b.h / 2.0) * ui.s, b.w.min(b.h) * ui.s / 40.0);
+    let s = ui.s;
+    let k = b.w.min(b.h) * s / 40.0;
+    let (cx, cy) = ((b.x + b.w / 2.0) * s, (b.y + b.h / 2.0) * s);
+    let v = it.name.bytes().fold(7u32, |a, x| a.wrapping_mul(31).wrapping_add(x as u32));
+    let var = crate::mesh::hash(v);
+    let steel = Color::new(0.74, 0.74, 0.76, 1.0);
+    let steel_dark = Color::new(0.38, 0.38, 0.42, 1.0);
+    let gold = Color::new(0.86, 0.68, 0.32, 1.0);
+    let gold_dark = Color::new(0.48, 0.34, 0.14, 1.0);
+    let leather = Color::new(0.36, 0.22, 0.12, 1.0);
+    let p = |x: f32, y: f32| vec2(cx + x * k, cy + y * k);
+    let ln = |a: Vec2, b: Vec2, w: f32, col: Color| draw_line(a.x, a.y, b.x, b.y, w * k, col);
+    // Soft glow of the rarity behind the item.
+    if it.rarity != Rarity::Normal {
+        for r in [18.0, 13.0, 8.0] {
+            draw_circle(cx, cy, r * k, Color::new(c.r, c.g, c.b, 0.06));
+        }
+    }
     match it.slot {
         Slot::Weapon => {
-            // Diagonal blade with crossguard and grip.
-            let (dx, dy) = (b.w * 0.32 * ui.s, b.h * 0.36 * ui.s);
-            draw_line(cx - dx, cy + dy, cx + dx, cy - dy, 4.0 * k, metal);
-            draw_line(cx - dx * 0.55 - 6.0 * k, cy + dy * 0.55 - 6.0 * k, cx - dx * 0.55 + 6.0 * k, cy + dy * 0.55 + 6.0 * k, 3.0 * k, c);
-            draw_line(cx - dx, cy + dy, cx - dx * 0.62, cy + dy * 0.62, 4.0 * k, Color::new(0.4, 0.25, 0.15, 1.0));
+            if var < 0.5 {
+                // Sword: diagonal blade with a fuller, crossguard, wrapped grip and pommel.
+                let (tip, base) = (p(13.0, -15.0), p(-5.0, 3.0));
+                let n = vec2(1.0, 1.0).normalize() * 2.6 * k;
+                draw_triangle(tip, base + n, base - n, steel);
+                draw_triangle(tip, base, base - n, steel_dark);
+                ln(p(11.0, -13.0), p(-3.0, 1.0), 0.8, Color::new(1.0, 1.0, 1.0, 0.6));
+                ln(p(-9.0, -1.0), p(-1.0, 7.0), 3.0, gold);
+                ln(p(-5.0, 3.0), p(-11.0, 9.0), 3.2, leather);
+                for t in [0.25, 0.5, 0.75] {
+                    let q = p(-5.0, 3.0).lerp(p(-11.0, 9.0), t);
+                    ln(q + vec2(-1.2, -1.2) * k, q + vec2(1.2, 1.2) * k, 0.8, gold_dark);
+                }
+                draw_circle(p(-12.5, 10.5).x, p(-12.5, 10.5).y, 2.4 * k, gold);
+                draw_circle(p(-12.5, 10.5).x, p(-12.5, 10.5).y, 1.2 * k, c);
+            } else {
+                // Axe: long haft and a crescent head.
+                ln(p(-12.0, 14.0), p(8.0, -12.0), 2.6, leather);
+                ln(p(-12.0, 14.0), p(-9.0, 10.0), 3.0, gold_dark);
+                let hc = p(7.0, -9.0);
+                for i in 0..10 {
+                    let a0 = -2.2 + i as f32 * 0.22;
+                    let a1 = a0 + 0.22;
+                    let (o0, o1) = (hc + Vec2::from_angle(a0) * 10.0 * k, hc + Vec2::from_angle(a1) * 10.0 * k);
+                    draw_triangle(hc, o0, o1, if i % 2 == 0 { steel } else { steel_dark });
+                }
+                draw_circle(hc.x, hc.y, 2.2 * k, c);
+            }
         }
         Slot::Armour => {
-            draw_rectangle(cx - 10.0 * k, cy - 12.0 * k, 20.0 * k, 26.0 * k, Color::new(0.45, 0.38, 0.3, 1.0));
-            draw_rectangle(cx - 16.0 * k, cy - 12.0 * k, 7.0 * k, 12.0 * k, Color::new(0.55, 0.47, 0.37, 1.0));
-            draw_rectangle(cx + 9.0 * k, cy - 12.0 * k, 7.0 * k, 12.0 * k, Color::new(0.55, 0.47, 0.37, 1.0));
-            draw_line(cx, cy - 10.0 * k, cx, cy + 12.0 * k, 2.0 * k, c);
-            draw_rectangle(cx - 10.0 * k, cy + 4.0 * k, 20.0 * k, 3.0 * k, Color::new(0.3, 0.2, 0.12, 1.0));
+            // Breastplate with pauldrons, plates and rivets.
+            let plate = if var < 0.5 { steel_dark } else { Color::new(0.42, 0.3, 0.2, 1.0) };
+            let hi = if var < 0.5 { steel } else { Color::new(0.6, 0.45, 0.3, 1.0) };
+            draw_triangle(p(-11.0, -10.0), p(11.0, -10.0), p(0.0, 15.0), plate);
+            draw_rectangle(p(-10.0, -10.0).x, p(-10.0, -10.0).y, 20.0 * k, 14.0 * k, plate);
+            draw_triangle(p(-11.0, -10.0), p(0.0, -10.0), p(-6.0, 6.0), hi);
+            for side in [-1.0f32, 1.0] {
+                draw_ellipse(p(side * 11.0, -9.5).x, p(side * 11.0, -9.5).y, 5.5 * k, 3.2 * k, side * 20.0, hi);
+                draw_ellipse(p(side * 11.0, -8.5).x, p(side * 11.0, -8.5).y, 4.4 * k, 2.2 * k, side * 20.0, plate);
+            }
+            draw_triangle(p(-4.0, -11.0), p(4.0, -11.0), p(0.0, -6.0), Color::new(0.05, 0.04, 0.04, 1.0));
+            for y in [-2.0, 3.0, 8.0] {
+                ln(p(-8.0 + y * 0.3, y), p(8.0 - y * 0.3, y), 0.8, Color::new(0.0, 0.0, 0.0, 0.5));
+            }
+            for (x, y) in [(-7.0, -6.0), (7.0, -6.0), (-5.0, 5.0), (5.0, 5.0)] {
+                draw_circle(p(x, y).x, p(x, y).y, 0.9 * k, gold);
+            }
+            draw_poly(p(0.0, -1.0).x, p(0.0, -1.0).y, 4, 2.4 * k, 45.0, c);
         }
         Slot::Ring => {
-            draw_circle_lines(cx, cy, 9.0 * k, 3.0 * k, Color::new(0.85, 0.7, 0.35, 1.0));
-            draw_circle(cx, cy - 9.0 * k, 3.5 * k, c);
+            draw_circle_lines(cx, cy + 3.0 * k, 9.0 * k, 3.6 * k, gold_dark);
+            draw_circle_lines(cx, cy + 3.0 * k, 9.0 * k, 2.0 * k, gold);
+            // Setting and stone on top.
+            draw_poly(cx, cy - 6.0 * k, 6, 5.0 * k, 0.0, gold);
+            draw_poly(cx, cy - 6.0 * k, 6, 3.6 * k, 0.0, c);
+            draw_circle(cx - 1.2 * k, cy - 7.2 * k, 1.1 * k, Color::new(1.0, 1.0, 1.0, 0.7));
         }
         Slot::Amulet => {
-            draw_circle_lines(cx, cy - 6.0 * k, 10.0 * k, 1.5 * k, Color::new(0.85, 0.7, 0.35, 1.0));
-            draw_poly(cx, cy + 7.0 * k, 4, 6.0 * k, 45.0, c);
+            // Chain links in a V and a teardrop pendant.
+            for side in [-1.0f32, 1.0] {
+                for i in 0..6 {
+                    let t = i as f32 / 5.0;
+                    let q = p(side * (12.0 - t * 11.0), -14.0 + t * 12.0);
+                    draw_circle_lines(q.x, q.y, 1.3 * k, 0.7 * k, gold);
+                }
+            }
+            draw_circle(p(0.0, 7.0).x, p(0.0, 7.0).y, 6.0 * k, gold);
+            draw_triangle(p(-5.5, 5.0), p(5.5, 5.0), p(0.0, -3.0), gold);
+            draw_circle(p(0.0, 7.0).x, p(0.0, 7.0).y, 4.2 * k, c);
+            draw_triangle(p(-3.8, 5.6), p(3.8, 5.6), p(0.0, 0.0), c);
+            draw_circle(p(-1.5, 5.5).x, p(-1.5, 5.5).y, 1.3 * k, Color::new(1.0, 1.0, 1.0, 0.7));
         }
     }
 }
@@ -452,7 +520,8 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
         let over = b.contains(ui.mouse);
         ui.rect(b, Color::new(0.035, 0.04, 0.055, 1.0));
         if let Some(it) = item {
-            ui.rect(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0), Color::new(0.05, 0.08, 0.14, 1.0));
+            let rc = rarity_color(it.rarity);
+            ui.grad(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0), Color::new(0.03, 0.04, 0.07, 1.0), Color::new(rc.r * 0.16, rc.g * 0.16, rc.b * 0.2 + 0.04, 1.0));
             item_glyph(ui, b, it);
             if over {
                 let k = SLOTS.iter().position(|&s| s == it.slot).unwrap_or(0);
