@@ -1424,11 +1424,38 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
         let p = at(NODES[i]);
         let open = area <= g.max_area;
         let here = area == g.area;
-        // Ruin silhouette beside the node.
-        for b in 0..4 {
-            let bx = p.x + 16.0 + b as f32 * 9.0;
-            let bh = 10.0 + hash(seed + i as u32 * 9 + b) * 16.0;
-            ui.rect(Rect::new(bx, p.y - bh + 4.0, 8.0, bh), Color::new(0.78, 0.72, 0.6, if open { 0.9 } else { 0.35 }));
+        // An inked landmark beside the node: the camp's tent, a skull where a boss
+        // waits, or a broken tower elsewhere.
+        let ink = Color::new(0.16, 0.11, 0.06, if open { 0.95 } else { 0.4 });
+        let fill = Color::new(0.78, 0.7, 0.54, if open { 0.95 } else { 0.4 });
+        let o = vec2(p.x + 30.0, p.y - 6.0);
+        let q = |x: f32, y: f32| (o + vec2(x, y)) * s;
+        if area == TOWN {
+            draw_triangle(q(-12.0, 8.0), q(12.0, 8.0), q(0.0, -12.0), fill);
+            draw_triangle_lines(q(-12.0, 8.0), q(12.0, 8.0), q(0.0, -12.0), 1.5 * s, ink);
+            draw_triangle(q(-4.0, 8.0), q(4.0, 8.0), q(0.0, -2.0), ink);
+            draw_line(q(0.0, -12.0).x, q(0.0, -12.0).y, q(0.0, -18.0).x, q(0.0, -18.0).y, 1.5 * s, ink);
+            draw_triangle(q(0.0, -18.0), q(7.0, -16.0), q(0.0, -14.0), Color::new(0.6, 0.12, 0.08, fill.a));
+        } else if crate::sim::has_boss(area) {
+            draw_circle(q(0.0, -3.0).x, q(0.0, -3.0).y, 10.0 * s, fill);
+            draw_rectangle(q(-6.0, 4.0).x, q(-6.0, 4.0).y, 12.0 * s, 6.0 * s, fill);
+            draw_circle_lines(q(0.0, -3.0).x, q(0.0, -3.0).y, 10.0 * s, 1.5 * s, ink);
+            for x in [-4.0f32, 4.0] {
+                draw_circle(q(x, -3.0).x, q(x, -3.0).y, 3.0 * s, ink);
+            }
+            draw_triangle(q(-1.5, 3.0), q(1.5, 3.0), q(0.0, 0.0), ink);
+            for x in [-3.0f32, 0.0, 3.0] {
+                draw_line(q(x, 5.0).x, q(x, 5.0).y, q(x, 9.0).x, q(x, 9.0).y, 1.2 * s, ink);
+            }
+        } else {
+            let h = 14.0 + hash(seed + i as u32 * 9) * 8.0;
+            draw_rectangle(q(-6.0, 8.0 - h).x, q(-6.0, 8.0 - h).y, 12.0 * s, h * s, fill);
+            draw_rectangle_lines(q(-6.0, 8.0 - h).x, q(-6.0, 8.0 - h).y, 12.0 * s, h * s, 1.5 * s, ink);
+            // Broken battlement and a window slit.
+            draw_triangle(q(-6.0, 8.0 - h), q(2.0, 8.0 - h), q(-6.0, 3.0 - h), fill);
+            draw_rectangle(q(-1.0, 12.0 - h).x, q(-1.0, 12.0 - h).y, 2.0 * s, 5.0 * s, ink);
+            draw_rectangle(q(6.0, 2.0).x, q(6.0, 2.0).y, 7.0 * s, 6.0 * s, fill);
+            draw_rectangle_lines(q(6.0, 2.0).x, q(6.0, 2.0).y, 7.0 * s, 6.0 * s, 1.2 * s, ink);
         }
         let over = p.distance(ui.mouse) < 16.0;
         let rad = if over { 13.0 } else { 11.0 };
