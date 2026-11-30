@@ -938,8 +938,50 @@ fn atmosphere(f: &mut Frame, g: &Game, time: f32, right: Vec3, up: Vec3, mist: &
             f.smoke.sprite(p3(p, 0.6), 2.4 + hash(i) * 1.8, right, up, alpha(rgb(74, 80, 86), 0.22));
         }
     }
+    let wrap = |v: f32| (v.rem_euclid(24.0)) - 12.0;
+    let zone = if g.area == crate::sim::TOWN { 0 } else { (g.area - 1) % 8 };
+    match zone {
+        // Ashen Hollow: grey flakes drifting down.
+        1 => {
+            for i in 0..90u32 {
+                let p = c + vec2(wrap(hash(i) * 24.0 + time * 0.25 - c.x), wrap(hash(i + 100) * 24.0 + time * 0.1 - c.y));
+                let h = 6.0 - (hash(i + 200) * 6.0 + time * (0.35 + hash(i + 300) * 0.25)).rem_euclid(6.0);
+                let sway = vec3((time * 1.3 + i as f32).sin() * 0.15, 0.0, 0.0);
+                f.smoke.sprite(p3(p, h) + sway, 0.1 + hash(i + 7) * 0.08, right, up, alpha(rgb(205, 200, 194), 0.9));
+            }
+        }
+        // Drowned Steps: slanted rain and rings where it lands.
+        6 => {
+            for i in 0..140u32 {
+                let p = c + vec2(wrap(hash(i) * 24.0 + time * 1.4 - c.x), wrap(hash(i + 100) * 24.0 + time * 0.6 - c.y));
+                let h = 7.0 - (hash(i + 200) * 7.0 + time * 9.0).rem_euclid(7.0);
+                let top = p3(p, h);
+                f.solid.limb(top, top + vec3(-0.1, -0.5, -0.04), 0.009, 0.009, 3, rgb(120, 150, 180), GLOW);
+            }
+            for i in 0..24u32 {
+                let t = (time * 1.6 + hash(i + 50)).fract();
+                let p = c + vec2(wrap(hash(i + 900) * 24.0 + (time * 1.6 + hash(i + 50)).floor() * 7.3 - c.x), wrap(hash(i + 950) * 24.0 + (time * 1.6 + hash(i + 50)).floor() * 3.1 - c.y));
+                f.marks.ring(p3(p, 0.05), 0.05 + t * 0.35, 0.08 + t * 0.38, alpha(rgb(170, 200, 220), 0.5 * (1.0 - t)));
+            }
+        }
+        // Saltmarsh and the woods: dead leaves tumbling in the wind.
+        2 | 5 => {
+            let n = if zone == 5 { 70 } else { 30 };
+            for i in 0..n {
+                let p = c + vec2(wrap(hash(i) * 24.0 + time * 0.9 - c.x), wrap(hash(i + 100) * 24.0 + time * 0.3 - c.y));
+                let h = 5.0 - (hash(i + 200) * 5.0 + time * (0.5 + hash(i + 300) * 0.3)).rem_euclid(5.0);
+                let spin = time * (2.0 + hash(i + 400) * 3.0) + i as f32;
+                let a = vec3(spin.cos(), (spin * 0.7).sin(), spin.sin()) * 0.13;
+                let b = vec3(-spin.sin(), 0.3, spin.cos()) * 0.09;
+                let o = p3(p, h) + vec3((time * 2.0 + i as f32).sin() * 0.2, 0.0, 0.0);
+                let col = [rgb(130, 90, 40), rgb(110, 70, 34), rgb(96, 104, 46), rgb(150, 110, 50)][i as usize % 4];
+                f.solid.tri(o - a, o + b, o + a, o - Vec3::Y, col, PLAIN);
+                f.solid.tri(o - a, o + a, o - b, o + Vec3::Y, col, PLAIN);
+            }
+        }
+        _ => {}
+    }
     for i in 0..60u32 {
-        let wrap = |v: f32| (v.rem_euclid(24.0)) - 12.0;
         let p = c + vec2(
             wrap(hash(i) * 24.0 + time * 0.35 - c.x),
             wrap(hash(i + 100) * 24.0 - time * 0.2 - c.y),
