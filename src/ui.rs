@@ -1043,9 +1043,30 @@ pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, conf
         let pr = Rect::new(row.x + 10.0, row.y + 26.0, 84.0, 60.0);
         ui.rect(pr, Color::new(0.22 + 0.05 * (i % 3) as f32, 0.07, 0.05, 1.0));
         ui.border(pr, Color::new(0.35, 0.38, 0.5, 1.0));
-        draw_circle((pr.x + 42.0) * ui.s, (pr.y + 24.0) * ui.s, 13.0 * ui.s, Color::new(0.72, 0.55, 0.43, 1.0));
-        draw_rectangle((pr.x + 26.0) * ui.s, (pr.y + 9.0) * ui.s, 32.0 * ui.s, 8.0 * ui.s, Color::new(0.2, 0.14, 0.1, 1.0));
-        draw_triangle(vec2(pr.x + 14.0, pr.y + 60.0) * ui.s, vec2(pr.x + 70.0, pr.y + 60.0) * ui.s, vec2(pr.x + 42.0, pr.y + 36.0) * ui.s, Color::new(0.55, 0.12, 0.1, 1.0));
+        // Bust of the armoured hero: cloak, pauldrons, helm with a visor slit and crest.
+        {
+            let s = ui.s;
+            let q = |x: f32, y: f32| vec2(pr.x + x, pr.y + y) * s;
+            let steel = Color::new(0.7, 0.71, 0.74, 1.0);
+            let steel_d = Color::new(0.4, 0.41, 0.46, 1.0);
+            let red = Color::new(0.55, 0.12, 0.1, 1.0);
+            // Warm firelight behind.
+            draw_circle(q(42.0, 30.0).x, q(42.0, 30.0).y, 26.0 * s, Color::new(1.0, 0.5, 0.2, 0.12));
+            draw_triangle(q(8.0, 60.0), q(76.0, 60.0), q(42.0, 30.0), red);
+            draw_rectangle(q(24.0, 40.0).x, q(24.0, 40.0).y, 36.0 * s, 20.0 * s, Color::new(0.5, 0.5, 0.54, 1.0));
+            draw_triangle(q(30.0, 40.0), q(54.0, 40.0), q(42.0, 58.0), steel);
+            for x in [22.0f32, 62.0] {
+                draw_ellipse(q(x, 41.0).x, q(x, 41.0).y, 12.0 * s, 7.0 * s, 0.0, steel);
+                draw_ellipse(q(x, 43.0).x, q(x, 43.0).y, 10.0 * s, 4.5 * s, 0.0, steel_d);
+            }
+            draw_rectangle(q(34.0, 30.0).x, q(34.0, 30.0).y, 16.0 * s, 8.0 * s, steel_d);
+            draw_circle(q(42.0, 21.0).x, q(42.0, 21.0).y, 12.0 * s, steel);
+            draw_rectangle(q(30.0, 21.0).x, q(30.0, 21.0).y, 24.0 * s, 10.0 * s, steel);
+            draw_rectangle(q(33.0, 20.0).x, q(33.0, 20.0).y, 18.0 * s, 2.5 * s, Color::new(0.05, 0.04, 0.04, 1.0));
+            draw_rectangle(q(41.0, 20.0).x, q(41.0, 20.0).y, 2.0 * s, 10.0 * s, Color::new(0.05, 0.04, 0.04, 1.0));
+            draw_triangle(q(36.0, 10.0), q(48.0, 10.0), q(42.0, 0.5), Color::new(0.75, 0.14, 0.1, 1.0));
+            draw_rectangle(q(39.0, 3.0).x, q(39.0, 3.0).y, 6.0 * s, 8.0 * s, Color::new(0.75, 0.14, 0.1, 1.0));
+        }
         let act = (h.area.max(1) - 1) / AREAS_PER_ACT + 1;
         let lines = [
             format!("Level {} Exile", h.level),
