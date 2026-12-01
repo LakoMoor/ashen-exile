@@ -1781,6 +1781,16 @@ pub fn stash(ui: &Ui, g: &mut Game) {
     }
 }
 
+thread_local! {
+    /// Item picked by a tap at a vendor: (from the inventory side, index).
+    static VENDOR_PICK: std::cell::Cell<Option<(bool, usize)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Picks an inventory item at a vendor as if tapped (screenshot staging).
+pub fn pick_sell(i: usize) {
+    VENDOR_PICK.with(|c| c.set(Some((true, i))));
+}
+
 pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
     let tall = crate::touch::portrait();
     let (w, h, d) = if tall { (420.0, 650.0, vec2(-400.0, 262.0)) } else { (820.0, 390.0, Vec2::ZERO) };
@@ -1792,9 +1802,9 @@ pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
     ui.text(&gold, r.x + r.w - 28.0 - gw - 22.0, r.y + r.h - 16.0, 20.0, GOLD_TEXT);
     coin(ui, vec2(r.x + r.w - 38.0, r.y + r.h - 22.0));
     let (rx, ry) = (r.x + 424.0 + d.x, r.y + d.y);
-    let verb = if tall { "tap" } else { "click" };
-    ui.text(&format!("Wares ({verb} to buy)"), r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
-    ui.text(&format!("Your items ({verb} to sell)"), rx, ry + 66.0, 18.0, GOLD_TEXT);
+    let (wares, yours) = if crate::touch::enabled() { ("Wares", "Your items") } else { ("Wares (click to buy)", "Your items (click to sell)") };
+    ui.text(wares, r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    ui.text(yours, rx, ry + 66.0, 18.0, GOLD_TEXT);
     let stock = if smith { &g.smith_stock } else { &g.vendor_stock };
     let buy = item_column(ui, r.x + 24.0, r.y + 84.0, 372.0, 8, stock, &|i| Some(buy_price(i)), g.gold, &mut tip);
     // Every inventory slot as an icon; the price of the one under the pointer below.
@@ -1812,8 +1822,40 @@ pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
         None if !tall => ui.text("Hover an item to see what it fetches.", rx, line_y, 15.0, DIM),
         None => {}
     }
-    let foot = if tall { "New stock on each return." } else { "Stock changes each time you return to camp." };
-    ui.text(foot, r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
+    let (mut buy, mut sell) = (buy, sell);
+    if crate::touch::enabled() {
+        // A tap only picks; the deal is made with a button that names the price.
+        let mut picked = VENDOR_PICK.with(|c| c.get());
+        if let Some(i) = buy { picked = Some((false, i)); }
+        if let Some(i) = sell { picked = Some((true, i)); }
+        let (stock, inv) = (if smith { &g.smith_stock } else { &g.vendor_stock }, &g.player.inventory);
+        let item = picked.and_then(|(selling, i)| if selling { inv.get(i) } else { stock.get(i) }.map(|it| (selling, i, it)));
+        buy = None;
+        sell = None;
+        tip = None;
+        match item {
+            Some((selling, i, it)) => {
+                let price = if selling { sell_price(it) } else { buy_price(it) };
+                let label = format!("{} {}", if selling { "Sell" } else { "Buy" }, price);
+                let br = Rect::new(r.x + r.w / 2.0 - 70.0, r.y + r.h - 40.0, 140.0, 30.0);
+                ui.text(&it.name, r.x + 24.0, r.y + r.h - 18.0, 16.0, rarity_color(it.rarity));
+                if ui.button(br, &label) {
+                    if selling { sell = Some(i) } else { buy = Some(i) }
+                    picked = None;
+                }
+                let anchored = Ui { mouse: vec2(r.x + 4.0, br.y - 8.0), ..*ui };
+                item_tip(&anchored, it, None);
+            }
+            None => {
+                picked = None;
+                ui.text("Tap an item to see it and its price.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
+            }
+        }
+        VENDOR_PICK.with(|c| c.set(picked));
+    } else {
+        let foot = if tall { "New stock on each return." } else { "Stock changes each time you return to camp." };
+        ui.text(foot, r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
+    }
     show_tip(ui, tip);
     if let Some(i) = buy {
         if !g.buy_from(smith, i) {

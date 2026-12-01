@@ -57,6 +57,7 @@ impl Shot {
             "character" => *panel = Panel::Character,
             "options" => *panel = Panel::Options,
             "vendor" => { *panel = Panel::Vendor; g.gold = 120; }
+            "vendor_pick" => { *panel = Panel::Vendor; g.gold = 120; crate::ui::pick_sell(3); }
             "stash" => *panel = Panel::Stash,
             "world" => *panel = Panel::Waypoint,
             "pause" => { g.enter_area(3); *paused = true; }
