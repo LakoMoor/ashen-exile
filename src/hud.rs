@@ -1144,9 +1144,28 @@ pub fn touch_controls(t: &crate::touch::Touch, g: &Game) {
 
     let skills = [(ATTACK, STRIKE), (FIREBALL_B, FIREBALL), (NOVA_B, NOVA), (LEAP_B, LEAP)];
     let talk = g.npc_near();
+    // With nobody to fight and loot at the feet, the big button picks it up.
+    let pos = pl.pos;
+    let grab = talk.is_none()
+        && !g.enemies.iter().any(|e| e.hp > 0.0 && e.pos.distance(pos) < 11.0)
+        && g.drops.iter().any(|d| d.pos.distance(pos) < 5.0);
     for (b, k) in skills {
         let (c, r) = l.buttons[b];
         let r = r * u;
+        if b == ATTACK && grab {
+            round_button(c, r, t.held[b], |_, _, _, _| {});
+            let glow = 0.5 + 0.5 * (get_time() as f32 * 3.0).sin();
+            draw_circle_lines(c.x, c.y, r * 1.08, 0.5 * u, alpha(GOLD, 0.4 + glow * 0.5));
+            // A tied pouch.
+            let (bc, br) = (c + vec2(0.0, r * 0.1), r * 0.36);
+            let leather = rgb(170, 120, 70);
+            draw_circle(bc.x, bc.y, br, leather);
+            draw_triangle(bc + vec2(-br * 0.45, -br * 0.7), bc + vec2(br * 0.45, -br * 0.7), bc + vec2(0.0, -br * 0.2), leather);
+            draw_triangle(bc + vec2(-br * 0.6, -br * 1.25), bc + vec2(br * 0.6, -br * 1.25), bc + vec2(0.0, -br * 0.75), leather);
+            draw_line(bc.x - br * 0.5, bc.y - br * 0.78, bc.x + br * 0.5, bc.y - br * 0.78, 0.8 * u, GOLD);
+            draw_circle(bc.x - br * 0.35, bc.y - br * 0.25, br * 0.22, alpha(rgb(240, 210, 160), 0.6));
+            continue;
+        }
         if b == ATTACK {
             if talk.is_some() {
                 // Next to someone in camp the big button opens them, so it shows

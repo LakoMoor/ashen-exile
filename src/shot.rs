@@ -73,8 +73,9 @@ impl Shot {
                 g.enemies.clear();
                 *map = true;
             }
-            "field" => {
+            "field" | "loot" => {
                 g.enter_area(3);
+                if self.scene == "loot" { g.enemies.clear(); }
                 g.player.pos = g.level.at(26.0).0;
                 for (k, r) in [crate::items::Rarity::Rare, crate::items::Rarity::Unique, crate::items::Rarity::Magic].into_iter().enumerate() {
                     let mut it = crate::items::roll_item(&mut rng, 10, 1.0);
