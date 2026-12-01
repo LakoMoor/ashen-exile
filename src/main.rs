@@ -377,6 +377,10 @@ async fn main() {
         } else if paused {
             match ui::pause(&ui_frame, &game) {
                 Some(ui::PauseChoice::Resume) => paused = false,
+                Some(ui::PauseChoice::Character) => {
+                    paused = false;
+                    panel = Panel::Character;
+                }
                 Some(ui::PauseChoice::Portal) => {
                     paused = false;
                     game.town_portal();

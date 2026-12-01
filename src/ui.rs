@@ -1154,15 +1154,19 @@ pub enum PauseChoice {
     Options,
     CharacterSelect,
     Portal,
+    Character,
 }
 
 /// Pause menu. `confirm` asks twice before wiping the character.
 pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
     // Phones have no T key, so the town portal is a menu entry for them.
     let portal = crate::touch::enabled() && !g.dead;
-    let r = window(ui, 420.0, if portal { 398.0 } else { 340.0 }, "PAUSED");
+    // Touch adds two entries: beside the others when wide, below them when upright.
+    let wide = portal && !crate::touch::portrait();
+    let r = window(ui, if wide { 640.0 } else { 420.0 }, if portal && !wide { 456.0 } else { 340.0 }, "PAUSED");
     ui.centered(&format!("Level {}  ·  {}  ·  {} kills", g.player.level, crate::hud::area_name(g.area), g.kills), ui.w / 2.0, r.y + 70.0, 19.0, DIM);
-    let x = r.x + 70.0;
+    // Touch: a second column for what keys reach on a keyboard (sheet, portal).
+    let x = if wide { r.x + 30.0 } else { r.x + 70.0 };
     let mut out = None;
     if ui.button(Rect::new(x, r.y + 96.0, 280.0, 46.0), if crate::touch::enabled() { "Resume" } else { "Resume (Esc)" }) {
         out = Some(PauseChoice::Resume);
@@ -1177,8 +1181,12 @@ pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
         out = Some(PauseChoice::CharacterSelect);
     }
     if portal {
+        let (x2, y2) = if wide { (r.x + r.w - 310.0, r.y + 96.0) } else { (x, r.y + 328.0) };
+        if ui.button(Rect::new(x2, y2, 280.0, 46.0), "Character") {
+            out = Some(PauseChoice::Character);
+        }
         let label = if g.area == crate::sim::TOWN { "Portal Out" } else { "Town Portal" };
-        if ui.button(Rect::new(x, r.y + 328.0, 280.0, 46.0), label) {
+        if ui.button(Rect::new(x2, y2 + 58.0, 280.0, 46.0), label) {
             out = Some(PauseChoice::Portal);
         }
     }
