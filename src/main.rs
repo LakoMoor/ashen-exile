@@ -346,6 +346,10 @@ async fn main() {
             }
             hud::touch_controls(&touch, &game);
         }
+        if hud::take_pause() && panel == Panel::None && !help && !show_map && !game.dead {
+            paused = !paused;
+            swallow_click = true;
+        }
         if map_click && !help && !paused && !game.dead {
             show_map = !show_map;
             swallow_click = true;

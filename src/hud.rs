@@ -454,6 +454,15 @@ pub fn over_hud() -> bool {
         || pen(Anchor::TopLeft).mouse_in(0.0, 0.0, 190.0, 140.0)
 }
 
+thread_local! {
+    static PAUSE_TAP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the touch pause button was tapped this frame.
+pub fn take_pause() -> bool {
+    PAUSE_TAP.with(|c| c.replace(false))
+}
+
 /// Draws the HUD and returns a window the player asked for by clicking it,
 /// plus a flag when the map button was clicked.
 pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
@@ -499,6 +508,16 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
         tip = Some(("Map".into(), vec![if map { "Click to close" } else { "Click to open" }.into()]));
         if ui.left {
             map_click = true;
+        }
+    }
+
+    // Touch has no Esc key: a pause button beside the map button.
+    if crate::touch::enabled() {
+        tl.socket(88.0, 92.0, 48.0, 40.0);
+        tl.rect(102.0, 102.0, 6.0, 20.0, DIM);
+        tl.rect(116.0, 102.0, 6.0, 20.0, DIM);
+        if tl.mouse_in(88.0, 92.0, 48.0, 40.0) && ui.left {
+            PAUSE_TAP.with(|c| c.set(true));
         }
     }
 

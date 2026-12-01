@@ -1683,8 +1683,9 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
         let touch = [
             ("Move", "left thumb: stick under it"), ("Attack · loot · talk", "big button"),
             ("Fireball · Nova · Leap", "the three round buttons"), ("Dodge roll", "small top button"),
-            ("Flasks", "red and blue bottles"), ("Bag · Gems · Passives", "top bar"),
-            ("Map · Pause", "top bar"),
+            ("Flasks", "red and blue bottles"),
+            ("Bag · Gems · Passives", if crate::touch::portrait() { "top bar" } else { "bottom left · top left" }),
+            ("Map · Pause", if crate::touch::portrait() { "top bar" } else { "top left" }),
         ];
         for (i, (k, v)) in touch.iter().enumerate() {
             let y = r.y + 326.0 + o + i as f32 * 24.0;
