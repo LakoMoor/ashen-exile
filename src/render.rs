@@ -97,7 +97,10 @@ impl View {
         let aspect = screen_width() / screen_height();
         // Tall screens keep about 10 units across: closer than landscape, so on a
         // phone the hero and monsters are big enough to read under the thumbs.
-        let top = (VIEW_HEIGHT / 2.0).max(5.0 / aspect);
+        // A phone on its side is short: show less height so the hero keeps a
+        // readable size (12 units tall below 560 logical pixels, easing up to 17).
+        let short = ((screen_height() - 400.0) / 300.0).clamp(0.0, 1.0);
+        let top = (6.0 + (VIEW_HEIGHT / 2.0 - 6.0) * short).max(5.0 / aspect);
         // On a phone the controls cover the bottom, so the hero sits a little higher.
         let lift = if aspect < 0.95 { top * 0.12 } else { 0.0 };
         let right = vec3(1.0, 0.0, -1.0).normalize();
