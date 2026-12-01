@@ -86,6 +86,7 @@ async fn main() {
         camera = game.player.pos;
     }
 
+    touch::detect();
     loop {
         let time = get_time() as f32;
         let ui_frame = ui::Ui::new();

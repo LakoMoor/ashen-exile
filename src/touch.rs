@@ -22,6 +22,20 @@ pub fn portrait() -> bool {
 }
 
 /// True when the on-screen controls are shown and used.
+#[cfg(target_arch = "wasm32")]
+extern "C" {
+    fn touch_device() -> i32;
+}
+
+/// Called once at start: a browser whose main pointer is a finger starts in
+/// touch mode, so even the title screen says "tap".
+pub fn detect() {
+    #[cfg(target_arch = "wasm32")]
+    if unsafe { touch_device() } != 0 {
+        TOUCHED.store(true, Ordering::Relaxed);
+    }
+}
+
 pub fn enabled() -> bool {
     // Any touch counts, including on the title and select screens, so touch
     // buttons replace key hints there too.
