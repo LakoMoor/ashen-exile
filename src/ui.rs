@@ -1866,7 +1866,7 @@ pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
             ui.text(&t, rx + 370.0 - tw - 22.0, line_y, 17.0, GOLD_TEXT);
             coin(ui, vec2(rx + 370.0 - 12.0, line_y - 5.0));
         }
-        None if !tall => ui.text("Hover an item to see what it fetches.", rx, line_y, 15.0, DIM),
+        None if !tall => ui.text(if crate::touch::enabled() { "Tap an item to see what it fetches." } else { "Hover an item to see what it fetches." }, rx, line_y, 15.0, DIM),
         None => {}
     }
     let (mut buy, mut sell) = (buy, sell);
