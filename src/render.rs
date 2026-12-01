@@ -696,6 +696,37 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
             }
         }
     }
+    // Drowned Steps: rainwater stands in shallow, ragged puddles on the path.
+    if zone == 6 {
+        let total = level.length();
+        let mut s = 3.0;
+        let mut n = 0u32;
+        while s < total - 3.0 {
+            n += 1;
+            s += 1.8 + r(99_000 + n) * 2.6;
+            let (mid, half, dir) = level.at(s);
+            let p = mid + dir.perp() * (r(99_100 + n) * 2.0 - 1.0) * half * 0.75;
+            let size = 0.4 + r(99_200 + n) * 0.7;
+            if level.dist(p) > -size - 0.3 {
+                continue;
+            }
+            let k = 99_500 + n * 17;
+            let b = &mut chunks[at(p)].1;
+            let stretch = Vec2::from_angle(r(k) * 6.28);
+            let rim: Vec<Vec3> = (0..12)
+                .map(|i| {
+                    let a = Vec2::from_angle(i as f32 / 12.0 * std::f32::consts::TAU);
+                    let rad = size * (0.7 + r(k + 1 + i) * 0.45);
+                    let d = a * rad + stretch * a.dot(stretch) * rad * 0.5;
+                    p3(p + d, 0.025)
+                })
+                .collect();
+            let c = p3(p, 0.025);
+            for i in 0..12 {
+                b.tri(c, rim[i], rim[(i + 1) % 12], c - Vec3::Y, rgb(40, 52, 62), WATER);
+            }
+        }
+    }
     // Vashra's Maw: the ribs of something vast rise from both edges of the path
     // and curl inward overhead without meeting.
     if zone == 7 {
