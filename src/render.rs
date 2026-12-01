@@ -758,6 +758,23 @@ fn characters(f: &mut Frame, g: &Game, time: f32, walking: bool) {
         if e.rare.is_some() {
             f.marks.ring(p3(e.pos, 0.04), e.radius + 0.12, e.radius + 0.22, rgb(240, 220, 90));
         }
+        // A faint halo round the eyes keeps monsters readable in the dark.
+        let eyes = match e.kind {
+            Kind::Skeleton | Kind::Archer => Some((1.5, 0.18, 0.065)),
+            Kind::Brute => Some((1.38, 0.62, 0.08)),
+            Kind::Boss => None,
+        };
+        if let Some((h, fwd, side)) = eyes {
+            let right = vec3(1.0, 0.0, -1.0).normalize();
+            let up = view_dir().cross(right);
+            let look = aim.normalize_or_zero();
+            let sd = vec2(-look.y, look.x);
+            for sgn in [-1.0f32, 1.0] {
+                let o = (look * fwd + sd * side * sgn) * scale;
+                let at = p3(e.pos + o, h * scale);
+                f.glow.sprite(at, 0.16 * scale, right, up, alpha(rgb(255, 70, 30), 0.55));
+            }
+        }
         // A spray of sparks and bone chips from the hit.
         if e.flash > 0.0 {
             let k = 1.0 - (e.flash / 0.1).clamp(0.0, 1.0);
