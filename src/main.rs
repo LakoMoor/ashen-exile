@@ -311,7 +311,10 @@ async fn main() {
         if show_map {
             hud::map_overlay(&view, &game, time);
         } else if !touch::portrait() {
-            hud::minimap(&view, &game, time);
+            // A window docked on the right would cut the map in half.
+            if panel == Panel::None {
+                hud::minimap(&view, &game, time);
+            }
         } else if panel == Panel::None && !paused && !help {
             hud::minimap_portrait(&view, &game, time);
         }
