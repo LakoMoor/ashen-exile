@@ -824,6 +824,16 @@ pub fn gems(ui: &Ui, g: &mut Game, selected: &mut Option<usize>) {
     }
 }
 
+thread_local! {
+    /// Passive node picked by a first tap on a touch screen.
+    static PASSIVE_PICK: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Picks a passive node as if tapped once (screenshot staging).
+pub fn pick_passive(i: usize) {
+    PASSIVE_PICK.with(|c| c.set(Some(i)));
+}
+
 pub fn passives(ui: &Ui, g: &mut Game) {
     // On a phone the tree stands upright (axes swapped) and fills the screen,
     // so the nodes are big enough to tap.
@@ -865,6 +875,8 @@ pub fn passives(ui: &Ui, g: &mut Game) {
     }
     let mut tip = None;
     let mut take = None;
+    let touch = crate::touch::enabled();
+    let mut picked = PASSIVE_PICK.with(|c| c.get());
     let bronze = Color::new(0.62, 0.48, 0.28, 1.0);
     for i in 0..TREE.len() {
         let p = at(i);
@@ -873,6 +885,7 @@ pub fn passives(ui: &Ui, g: &mut Game) {
         let open = !on && g.player.points > 0 && can_allocate(&g.player.passives, i);
         let rad = if i == 0 { 26.0 } else if notable(i) { 23.0 } else { 16.0 };
         let hover = p.distance(ui.mouse) < rad + 4.0;
+        let lit = if touch { picked == Some(i) } else { hover };
         if on {
             draw_circle(q.x, q.y, (rad + 10.0) * sc, Color::new(1.0, 0.7, 0.3, 0.14));
         }
@@ -896,7 +909,7 @@ pub fn passives(ui: &Ui, g: &mut Game) {
             }
         }
         draw_circle(q.x, q.y, (rad + 3.0) * sc, Color::new(0.06, 0.05, 0.04, 1.0));
-        draw_circle_lines(q.x, q.y, (rad + 2.0) * sc, 3.0 * sc, if on || hover { Color::new(0.95, 0.78, 0.42, 1.0) } else { bronze });
+        draw_circle_lines(q.x, q.y, (rad + 2.0) * sc, 3.0 * sc, if on || lit { Color::new(0.95, 0.78, 0.42, 1.0) } else { bronze });
         if notable(i) || i == 0 {
             draw_circle_lines(q.x, q.y, (rad - 3.0) * sc, 1.2 * sc, Color::new(0.4, 0.3, 0.18, 1.0));
         }
@@ -918,16 +931,36 @@ pub fn passives(ui: &Ui, g: &mut Game) {
         let ny = if TREE[i].pos.1 < -1.5 { p.y - rad - 12.0 } else { p.y + rad + 22.0 };
         ui.rect(Rect::new(nx - nw / 2.0 - 4.0, ny - size * 0.85, nw + 8.0, size * 1.1), Color::new(0.05, 0.04, 0.03, 0.75));
         ui.shadowed(TREE[i].name, nx, ny, size, col);
-        if hover {
+        if touch {
+            // First tap reads the node, a second tap on it takes it.
+            if hover && ui.left {
+                if picked == Some(i) {
+                    take = Some(i);
+                } else {
+                    picked = Some(i);
+                }
+            }
+        } else if hover {
             tip = Some(i);
             if ui.left {
                 take = Some(i);
             }
         }
     }
+    if touch {
+        if take.is_some() {
+            picked = None;
+        }
+        tip = picked;
+        PASSIVE_PICK.with(|c| c.set(picked));
+    }
     if let Some(i) = tip {
-        let line = if i == 0 { "Starting point".into() } else { TREE[i].stat.describe(TREE[i].value) };
-        ui.tooltip(TREE[i].name, GOLD_TEXT, &[line]);
+        let mut lines = vec![if i == 0 { "Starting point".into() } else { TREE[i].stat.describe(TREE[i].value) }];
+        if touch && !g.player.passives[i] && g.player.points > 0 && can_allocate(&g.player.passives, i) {
+            lines.push("--- tap again to allocate ---".into());
+        }
+        let anchored = Ui { mouse: at(i) - vec2(60.0, 30.0), ..*ui };
+        (if touch { &anchored } else { ui }).tooltip(TREE[i].name, GOLD_TEXT, &lines);
     }
     if let Some(i) = take {
         g.allocate(i);

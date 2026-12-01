@@ -53,6 +53,7 @@ impl Shot {
             "inventory_pick" => { *panel = Panel::Inventory; crate::ui::pick(2); }
             "gems" => *panel = Panel::Gems,
             "passives" => *panel = Panel::Passives,
+            "passives_pick" => { *panel = Panel::Passives; crate::ui::pick_passive(1); }
             "character" => *panel = Panel::Character,
             "options" => *panel = Panel::Options,
             "vendor" => { *panel = Panel::Vendor; g.gold = 120; }
