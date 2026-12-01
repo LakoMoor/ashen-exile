@@ -851,7 +851,10 @@ pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
     let size = (h * 0.24 * short_boost()).min(w * 0.2);
     let k = h / 1125.0 * short_boost();
     let r = Rect::new(w - size - 14.0 * k, 14.0 * k, size, size);
-    minimap_in(v, g, time, r, k, true);
+    // A short touch screen puts the dodge button right under the map, so the
+    // area name goes.
+    let labels = !(crate::touch::enabled() && h < 560.0);
+    minimap_in(v, g, time, r, k, labels);
 }
 
 /// Phones: a small automap under the mana globe, no name under it (the top bar

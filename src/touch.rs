@@ -60,7 +60,10 @@ pub struct Layout {
 pub fn layout() -> Layout {
     let (w, h) = (screen_width(), screen_height());
     let portrait = portrait();
-    let u = w.min(h) / 100.0 * if portrait { 1.0 } else { 0.62 };
+    // On a short landscape phone the buttons grow so the small ones still clear
+    // a fingertip (about 44 points across).
+    let side = if h < 560.0 { 0.78 } else { 0.62 };
+    let u = w.min(h) / 100.0 * if portrait { 1.0 } else { side };
     // In landscape the controls sit above the globes of the regular HUD.
     let floor = if portrait { h - 3.0 * u } else { h - h * 0.2 };
     let r = |x: f32, y: f32| vec2(w - x * u, floor - y * u);
