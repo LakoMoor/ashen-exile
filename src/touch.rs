@@ -23,6 +23,11 @@ pub fn portrait() -> bool {
 
 /// True when the on-screen controls are shown and used.
 pub fn enabled() -> bool {
+    // Any touch counts, including on the title and select screens, so touch
+    // buttons replace key hints there too.
+    if !touches().is_empty() {
+        TOUCHED.store(true, Ordering::Relaxed);
+    }
     portrait() || TOUCHED.load(Ordering::Relaxed)
 }
 
