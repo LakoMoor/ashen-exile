@@ -1100,11 +1100,12 @@ fn automap(v: &crate::render::View, g: &Game, time: f32, centre: Vec2, scale: f3
     let _ = Npc::ALL;
     let size = 22.0 * k;
     label(&title, w - label_width(&title, size) - 24.0 * k, 92.0 * k, size, GOLD);
-    let sub = if g.area == TOWN { "Waypoint: travel   ·   T: return through portal".to_string() } else {
+    let touch = crate::touch::enabled();
+    let sub = if g.area == TOWN { if touch { "Waypoint: travel   ·   Pause: portal back" } else { "Waypoint: travel   ·   T: return through portal" }.to_string() } else {
         let left = g.enemies.iter().filter(|e| e.kind != Kind::Boss).count();
         let explored = g.explored.get(&g.area).map_or(0, |v| v.iter().filter(|&&b| b).count());
         let _ = explored;
-        format!("{left} monsters remain   ·   T: town portal")
+        format!("{left} monsters remain   ·   {}", if touch { "Pause: town portal" } else { "T: town portal" })
     };
     let ss = 15.0 * k;
     label(&sub, w - label_width(&sub, ss) - 24.0 * k, 114.0 * k, ss, alpha(WHITE, 0.8));

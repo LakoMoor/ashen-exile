@@ -1072,7 +1072,8 @@ pub fn help(ui: &Ui) -> bool {
         "Small button     dodge roll - no damage while rolling",
         "Red / blue        life and mana flasks",
         "Tap the ground  walk there;  tap loot to pick it up",
-        "Top bar             bag, gems, passives, map, pause",
+        if crate::touch::portrait() { "Top bar             bag, gems, passives, map, pause" } else { "Corners             bag, gems, map, pause" },
+        "Pause menu       town portal",
         "",
         "Red shapes on the ground are about to hurt: get out.",
         "Camp: walk up to the stash, trader or waypoint.",
@@ -1152,11 +1153,14 @@ pub enum PauseChoice {
     Help,
     Options,
     CharacterSelect,
+    Portal,
 }
 
 /// Pause menu. `confirm` asks twice before wiping the character.
 pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
-    let r = window(ui, 420.0, 340.0, "PAUSED");
+    // Phones have no T key, so the town portal is a menu entry for them.
+    let portal = crate::touch::enabled() && !g.dead;
+    let r = window(ui, 420.0, if portal { 398.0 } else { 340.0 }, "PAUSED");
     ui.centered(&format!("Level {}  ·  {}  ·  {} kills", g.player.level, crate::hud::area_name(g.area), g.kills), ui.w / 2.0, r.y + 70.0, 19.0, DIM);
     let x = r.x + 70.0;
     let mut out = None;
@@ -1171,6 +1175,12 @@ pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
     }
     if ui.button(Rect::new(x, r.y + 270.0, 280.0, 46.0), "Character Selection") {
         out = Some(PauseChoice::CharacterSelect);
+    }
+    if portal {
+        let label = if g.area == crate::sim::TOWN { "Portal Out" } else { "Town Portal" };
+        if ui.button(Rect::new(x, r.y + 328.0, 280.0, 46.0), label) {
+            out = Some(PauseChoice::Portal);
+        }
     }
     out
 }
