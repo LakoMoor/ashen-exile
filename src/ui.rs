@@ -808,7 +808,7 @@ pub fn gems(ui: &Ui, g: &mut Game, selected: &mut Option<usize>) {
             if ui.left { *selected = Some(i); }
         }
     }
-    ui.text("Pick a gem, then click a socket.", r.x + 18.0, r.y + r.h - 16.0, 15.0, DIM);
+    ui.text(if crate::touch::enabled() { "Pick a gem, then tap a socket." } else { "Pick a gem, then click a socket." }, r.x + 18.0, r.y + r.h - 16.0, 15.0, DIM);
     if let Some((t, l)) = tip {
         ui.tooltip(&t, Color::new(0.3, 0.86, 0.75, 1.0), &[l]);
     }
@@ -1770,7 +1770,7 @@ pub fn stash(ui: &Ui, g: &mut Game) {
     // Both sides as icon grids with a cell for every slot, so nothing is out of reach.
     let a = item_grid(ui, r.x + 24.0, r.y + 84.0, 10, STASH_SIZE, &g.stash, &mut tip, &mut None);
     let inv = item_grid(ui, rx, ry + 84.0, 10, crate::sim::INVENTORY_SIZE, &g.player.inventory, &mut tip, &mut None);
-    let hint = if tall { "Tap an item to move it across." } else { "Click an item to move it between stash and inventory." };
+    let hint = if crate::touch::enabled() { "Tap an item to move it across." } else { "Click an item to move it between stash and inventory." };
     ui.text(hint, r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
     show_tip(ui, tip);
     if let Some(i) = a {
@@ -2096,7 +2096,13 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
         }
     }
     close_button(ui, Rect::new(r.x, r.y - 8.0, r.w + 8.0, 60.0));
-    let hint = if travel { "Click a discovered waypoint to travel" } else { "Travel from the waypoint in Ember Camp   ·   Esc: close" };
+    let touch = crate::touch::enabled();
+    let hint = match (travel, touch) {
+        (true, true) => "Tap a discovered waypoint to travel",
+        (true, false) => "Click a discovered waypoint to travel",
+        (false, true) => "Travel from the waypoint in Ember Camp",
+        (false, false) => "Travel from the waypoint in Ember Camp   ·   Esc: close",
+    };
     ui.centered(hint, ui.w / 2.0, r.y + r.h + 26.0, 18.0, WHITE);
     if let Some((area, open)) = tip {
         let name = crate::hud::area_name(area).to_string();
