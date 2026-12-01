@@ -1477,6 +1477,16 @@ fn atmosphere(f: &mut Frame, g: &Game, time: f32, right: Vec3, up: Vec3, mist: &
     }
     let wrap = |v: f32| (v.rem_euclid(24.0)) - 12.0;
     let zone = if g.area == crate::sim::TOWN { 0 } else { (g.area - 1) % 8 };
+    // The Emberwaste (act 2): sparks drift up off the scorched ground everywhere.
+    if g.area != crate::sim::TOWN && ((g.area - 1) / 8) % 2 == 1 {
+        for i in 0..50u32 {
+            let p = c + vec2(wrap(hash(i + 700) * 24.0 + time * 0.3 - c.x), wrap(hash(i + 800) * 24.0 - time * 0.15 - c.y));
+            let t = (time * (0.12 + hash(i + 900) * 0.1) + hash(i + 950)).fract();
+            let sway = vec3((time * 1.7 + i as f32).sin() * 0.25, 0.0, (time * 1.3 + i as f32).cos() * 0.2);
+            let a = (t * 6.0).min(1.0) * (1.0 - t);
+            f.glow.sprite(p3(p, 0.1 + t * 5.0) + sway, 0.1 + hash(i + 990) * 0.07, right, up, alpha(rgb(255, 150, 50), (a * 1.6).min(1.0)));
+        }
+    }
     match zone {
         // Ashen Hollow: grey flakes drifting down.
         1 => {
