@@ -110,6 +110,12 @@ impl Shot {
                 g.player.pos = g.level.arena() - d * 4.0 + d.perp() * 2.0;
                 let _ = neck;
             }
+            "levelup" => {
+                g.enter_area(1);
+                g.enemies.clear();
+                g.player.pos = g.level.at(26.0).0;
+                g.fx.push(Fx { kind: FxKind::LevelUp, pos: g.player.pos, radius: 1.0, dir: Vec2::X, t: 0.0, life: 1000.0 });
+            }
             "fx" | "fx_early" => {
                 g.enter_area(3);
                 g.enemies.clear();
@@ -143,6 +149,12 @@ impl Shot {
 
     /// Per-frame staging for moments too short to set up once.
     pub fn stage(&self, g: &mut Game) {
+        if self.scene == "levelup" {
+            for f in &mut g.fx {
+                f.life = 2.2;
+                f.t = 0.45;
+            }
+        }
         if self.scene == "fx_early" {
             for f in &mut g.fx {
                 f.t = f.life * 0.18;

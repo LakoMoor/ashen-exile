@@ -194,6 +194,8 @@ pub enum FxKind {
     /// A body falling apart and its remains; `dir.x` holds the enemy kind
     /// (0 skeleton, 1 archer, 2 brute, 3 boss).
     Death,
+    /// A column of golden light on the hero after gaining a level.
+    LevelUp,
 }
 
 pub struct Fx {
@@ -1365,6 +1367,7 @@ impl Game {
             self.player.hp = s.max_hp;
             self.player.mana = s.max_mana;
             self.sounds.push(Sound::Level);
+            self.fx.push(Fx { kind: FxKind::LevelUp, pos: self.player.pos, radius: 1.0, dir: Vec2::X, t: 0.0, life: 2.2 });
             self.say(format!("Level {}! Press P to spend a passive point", self.player.level));
         }
     }

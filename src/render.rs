@@ -983,6 +983,32 @@ fn effects(f: &mut Frame, lights: &mut Lights, g: &Game, time: f32, right: Vec3,
                 }
                 lights.add(p3(fx.pos, 1.0), 5.5, rgb(255, 130, 40), a * 2.0);
             }
+            FxKind::LevelUp => {
+                // Follows the hero: a ring bursting out at the feet, a shaft of gold
+                // light that thins as it fades, and motes spiralling up it.
+                let at = g.player.pos;
+                let rise = (k * 4.0).min(1.0);
+                let fade = (1.0 - k).powf(1.5);
+                let ring = 0.4 + k.sqrt() * 1.6;
+                for i in 0..24u32 {
+                    let d = Vec2::from_angle(i as f32 / 24.0 * std::f32::consts::TAU);
+                    f.glow.sprite(p3(at + d * ring, 0.15), 0.22, right, up, alpha(rgb(255, 210, 110), fade * 0.8));
+                }
+                for i in 0..14 {
+                    let h = i as f32 * 0.35 * rise;
+                    let w = (0.9 - i as f32 * 0.04) * (0.6 + 0.4 * fade);
+                    f.glow.sprite(p3(at, 0.3 + h), w, right, up, alpha(rgb(255, 200, 90), fade * 0.6));
+                }
+                f.glow.sprite(p3(at, 1.0), 1.4 * (1.0 - k * 0.5), right, up, alpha(rgb(255, 240, 200), fade * 0.6));
+                for i in 0..20u32 {
+                    let t = (k * 1.6 + hash(i + 300)).fract();
+                    let a = hash(i + 320) * std::f32::consts::TAU + t * 6.0;
+                    let r = 0.55 * (1.0 - t * 0.5);
+                    let m = p3(at + Vec2::from_angle(a) * r, 0.2 + t * 4.5);
+                    f.glow.sprite(m, 0.1, right, up, alpha(rgb(255, 236, 170), fade * (1.0 - t)));
+                }
+                lights.add(p3(at, 1.5), 6.0, rgb(255, 200, 110), 2.0 * fade);
+            }
             FxKind::Death => {
                 let kind = fx.dir.x as u32;
                 let seed = (fx.pos.x * 31.0 + fx.pos.y * 17.0) as i32 as u32;
