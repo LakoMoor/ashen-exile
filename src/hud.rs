@@ -1079,9 +1079,26 @@ pub fn touch_controls(t: &crate::touch::Touch, g: &Game) {
     draw_circle_lines(knob.x, knob.y, 5.6 * u, 0.4 * u, GOLD);
 
     let skills = [(ATTACK, STRIKE), (FIREBALL_B, FIREBALL), (NOVA_B, NOVA), (LEAP_B, LEAP)];
+    let talk = g.npc_near();
     for (b, k) in skills {
         let (c, r) = l.buttons[b];
         let r = r * u;
+        if b == ATTACK {
+            if talk.is_some() {
+                // Next to someone in camp the big button opens them, so it shows
+                // a speech bubble in a pulsing ring (their name is over their head).
+                round_button(c, r, t.held[b], |_, _, _, _| {});
+                let glow = 0.5 + 0.5 * (get_time() as f32 * 3.0).sin();
+                draw_circle_lines(c.x, c.y, r * 1.08, 0.5 * u, alpha(GOLD, 0.4 + glow * 0.5));
+                let (bc, br) = (c + vec2(0.0, -r * 0.08), r * 0.42);
+                draw_ellipse(bc.x, bc.y, br * 1.25, br, 0.0, PARCHMENT);
+                draw_triangle(bc + vec2(-br * 0.5, br * 0.6), bc + vec2(-br * 0.05, br * 0.8), bc + vec2(-br * 0.8, br * 1.35), PARCHMENT);
+                for dx in [-0.5f32, 0.0, 0.5] {
+                    draw_circle(bc.x + dx * br, bc.y, br * 0.14, rgb(60, 44, 30));
+                }
+                continue;
+            }
+        }
         round_button(c, r, t.held[b], |p, x, y, w| icon(p, Icon::Skill(k), x, y, w));
         let left = pl.cooldowns[k];
         if left > 0.0 {
