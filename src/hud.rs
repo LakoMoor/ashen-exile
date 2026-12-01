@@ -442,6 +442,11 @@ struct Slot {
 const SLOT: f32 = 44.0;
 
 /// True when the pointer is over a HUD block, so the click is not a move order.
+/// Height of the MAP and pause buttons: taller under a finger.
+fn top_button_h() -> f32 {
+    if crate::touch::enabled() { 64.0 } else { 40.0 }
+}
+
 pub fn over_hud() -> bool {
     if crate::touch::covers(Vec2::from(mouse_position())) {
         return true;
@@ -451,7 +456,7 @@ pub fn over_hud() -> bool {
     }
     pen(Anchor::BottomLeft).mouse_in(0.0, 900.0, 520.0, 225.0)
         || pen(Anchor::BottomRight).mouse_in(1480.0, 905.0, 520.0, 220.0)
-        || pen(Anchor::TopLeft).mouse_in(0.0, 0.0, 190.0, 140.0)
+        || pen(Anchor::TopLeft).mouse_in(0.0, 0.0, 190.0, 100.0 + top_button_h())
 }
 
 thread_local! {
@@ -501,9 +506,10 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
     }
 
     // Map button under the area tag (top left).
-    let map_btn = tl.mouse_in(14.0, 92.0, 66.0, 40.0);
-    tl.socket(14.0, 92.0, 66.0, 40.0);
-    tl.centered("MAP", 47.0, 118.0, 20.0, if map { GOLD } else { DIM });
+    let bh = top_button_h();
+    let map_btn = tl.mouse_in(14.0, 92.0, 66.0, bh);
+    tl.socket(14.0, 92.0, 66.0, bh);
+    tl.centered("MAP", 47.0, 98.0 + bh / 2.0, 20.0, if map { GOLD } else { DIM });
     if map_btn {
         tip = Some(("Map".into(), vec![if map { "Click to close" } else { "Click to open" }.into()]));
         if ui.left {
@@ -513,10 +519,10 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
 
     // Touch has no Esc key: a pause button beside the map button.
     if crate::touch::enabled() {
-        tl.socket(88.0, 92.0, 48.0, 40.0);
-        tl.rect(102.0, 102.0, 6.0, 20.0, DIM);
-        tl.rect(116.0, 102.0, 6.0, 20.0, DIM);
-        if tl.mouse_in(88.0, 92.0, 48.0, 40.0) && ui.left {
+        tl.socket(88.0, 92.0, 64.0, bh);
+        tl.rect(109.0, 92.0 + bh / 2.0 - 14.0, 7.0, 28.0, DIM);
+        tl.rect(124.0, 92.0 + bh / 2.0 - 14.0, 7.0, 28.0, DIM);
+        if tl.mouse_in(88.0, 92.0, 64.0, bh) && ui.left {
             PAUSE_TAP.with(|c| c.set(true));
         }
     }
@@ -723,9 +729,10 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
 
     if map {
         // Map button on top of the overlay, to close it.
-        tl.socket(14.0, 92.0, 66.0, 40.0);
-        tl.centered("MAP", 47.0, 118.0, 20.0, GOLD);
-        if tl.mouse_in(14.0, 92.0, 66.0, 40.0) {
+        let bh = top_button_h();
+        tl.socket(14.0, 92.0, 66.0, bh);
+        tl.centered("MAP", 47.0, 98.0 + bh / 2.0, 20.0, GOLD);
+        if tl.mouse_in(14.0, 92.0, 66.0, bh) {
             tip = Some(("Map".into(), vec!["Click to close".into()]));
             if ui.left {
                 map_click = true;
