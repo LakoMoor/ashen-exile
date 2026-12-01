@@ -1089,6 +1089,29 @@ fn round_button(c: Vec2, r: f32, held: bool, draw: impl Fn(Pen, f32, f32, f32)) 
 }
 
 /// The phone controls: stick, attack, skills, dodge and flasks.
+/// A gold bracket ring under the enemy the touch controls will strike, so the
+/// thumb knows who the attack button goes for.
+pub fn aim_marker(v: &crate::render::View, at: Vec2) {
+    let c = v.screen(at, 0.0);
+    let k = v.zoom;
+    let spin = get_time() as f32 * 1.6;
+    let (rx, ry) = (44.0 * k, 22.0 * k);
+    for i in 0..4 {
+        let a0 = spin + i as f32 * std::f32::consts::FRAC_PI_2;
+        let mut prev = None;
+        for j in 0..7 {
+            let a = a0 + j as f32 * 0.12;
+            let p = c + vec2(a.cos() * rx, a.sin() * ry);
+            if let Some(q) = prev {
+                let q: Vec2 = q;
+                draw_line(q.x, q.y, p.x, p.y, 6.0 * k, alpha(BLACK, 0.6));
+                draw_line(q.x, q.y, p.x, p.y, 3.5 * k, rgb(255, 214, 120));
+            }
+            prev = Some(p);
+        }
+    }
+}
+
 pub fn touch_controls(t: &crate::touch::Touch, g: &Game) {
     use crate::touch::*;
     let l = layout();

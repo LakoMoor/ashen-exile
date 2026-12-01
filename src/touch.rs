@@ -129,6 +129,8 @@ pub struct Touch {
     /// Stick deflection, -1..1 on each screen axis.
     pub knob: Vec2,
     pub held: [bool; BUTTONS],
+    /// Enemy the controls aim at this frame, for the marker under it.
+    pub target: Option<Vec2>,
     pub pressed: [bool; BUTTONS],
 }
 
@@ -183,7 +185,7 @@ impl Touch {
 
     /// Feed the controls into the step input. `to_world` turns a screen
     /// direction into a world direction, as the WASD keys do.
-    pub fn apply(&self, g: &Game, input: &mut Input, to_world: impl Fn(Vec2) -> Vec2) {
+    pub fn apply(&mut self, g: &Game, input: &mut Input, to_world: impl Fn(Vec2) -> Vec2) {
         let dead = 0.18;
         let k = self.knob.length();
         let dir = if k > dead { to_world(self.knob / k) } else { Vec2::ZERO };
@@ -205,6 +207,7 @@ impl Touch {
                 score(a).total_cmp(&score(b))
             })
             .map(|e| e.pos);
+        self.target = target;
         let facing = if dir != Vec2::ZERO { dir } else { g.player.facing };
         // A tap on the ground keeps the aim of the tap; the controls aim for themselves.
         if dir != Vec2::ZERO || self.held.iter().any(|&h| h) {

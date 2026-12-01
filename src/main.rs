@@ -339,6 +339,9 @@ async fn main() {
             hud::draw(&ui_frame, &game, show_map)
         };
         if touch::enabled() && playing {
+            if let Some(t) = touch.target {
+                hud::aim_marker(&view, t);
+            }
             hud::touch_controls(&touch, &game);
         }
         if map_click && !help && !paused && !game.dead {
