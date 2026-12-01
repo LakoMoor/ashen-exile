@@ -624,6 +624,45 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
             }
         }
     }
+    // Vashra's Maw: the ribs of something vast rise from both edges of the path
+    // and curl inward overhead without meeting.
+    if zone == 7 {
+        let face = vec3(1.0, 0.0, -1.0).normalize();
+        let total = level.length();
+        let mut s = 8.0;
+        let mut n = 0u32;
+        while s < total - 8.0 {
+            n += 1;
+            s += 9.0 + r(93_000 + n) * 6.0;
+            for (rib, side) in (0..3u32).flat_map(|q| [(q, -1.0f32), (q, 1.0)]) {
+                let (mid, half, dir) = level.at(s + rib as f32 * 1.3);
+                let out = dir.perp() * side;
+                let root = mid + out * (half + 0.4);
+                let k = 94_000 + n * 11 + rib * 2 + (side > 0.0) as u32;
+                let b = &mut chunks[at(root)].1;
+                let col = [rgb(168, 156, 128), rgb(142, 130, 104)][(n % 2) as usize];
+                // The middle rib of each set stands tallest.
+                let tall = (3.0 + r(k) * 0.8) * if rib == 1 { 1.2 } else { 0.95 };
+                // Points along a hook: up out of the ground, then bending over the path.
+                let pts: Vec<Vec3> = (0..=6)
+                    .map(|i| {
+                        let t = i as f32 / 6.0;
+                        let a = t * 2.0;
+                        p3(root - out * (1.0 - a.cos()) * 1.3 + dir * t * 0.4, a.sin() * tall * 0.55 + t * 0.6)
+                    })
+                    .collect();
+                for (i, w) in pts.windows(2).enumerate() {
+                    let wd = 0.28 * (1.0 - i as f32 / 7.0);
+                    let d = w[1] - w[0];
+                    let flat = vec3(-d.z, 0.0, d.x).normalize_or_zero();
+                    let sd = if d.y.abs() > d.length() * 0.4 { face } else { flat } * wd;
+                    b.quad([w[0] - sd, w[0] + sd, w[1] + sd * 0.85, w[1] - sd * 0.85], [Vec2::ZERO; 4], Vec3::Y, col, PLAIN);
+                }
+                // A knuckle of vertebra where it leaves the ground.
+                b.blob(p3(root, 0.15), vec3(0.45, 0.3, 0.45), 0.2, k + 1, col, ROCK);
+            }
+        }
+    }
     let mut fires = vec![];
     for (n, (p, kind, sz)) in level.props(seed).into_iter().enumerate() {
         let k = 80_000 + n as u32 * 29;
