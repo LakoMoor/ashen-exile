@@ -825,10 +825,14 @@ pub fn gems(ui: &Ui, g: &mut Game, selected: &mut Option<usize>) {
 }
 
 pub fn passives(ui: &Ui, g: &mut Game) {
-    let ui = &ui.fit(760.0);
-    let r = window(ui, 760.0, 480.0, &match g.player.points { 0 => "Passive Tree".to_string(), 1 => "Passive Tree  ·  1 point".to_string(), n => format!("Passive Tree  ·  {} points", n) });
+    // On a phone the tree stands upright (axes swapped) and fills the screen,
+    // so the nodes are big enough to tap.
+    let tall = crate::touch::portrait();
+    let (w, h) = if tall { (440.0, 760.0) } else { (760.0, 480.0) };
+    let ui = &if tall { ui.fill(w, h) } else { ui.fit(w) };
+    let r = window(ui, w, h, &match g.player.points { 0 => "Passive Tree".to_string(), 1 => "Passive Tree  ·  1 point".to_string(), n => format!("Passive Tree  ·  {} points", n) });
     let c = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 10.0);
-    let at = |i: usize| c + vec2(TREE[i].pos.0 * 108.0, TREE[i].pos.1 * 100.0);
+    let at = |i: usize| if tall { c + vec2(TREE[i].pos.1 * 118.0, TREE[i].pos.0 * 104.0) } else { c + vec2(TREE[i].pos.0 * 108.0, TREE[i].pos.1 * 100.0) };
     let sc = ui.s;
     let time = get_time() as f32;
     // A dim starfield and faint orbits behind the tree.
