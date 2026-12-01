@@ -1150,7 +1150,7 @@ pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
     ui.centered(&format!("Level {}  ·  {}  ·  {} kills", g.player.level, crate::hud::area_name(g.area), g.kills), ui.w / 2.0, r.y + 70.0, 19.0, DIM);
     let x = r.x + 70.0;
     let mut out = None;
-    if ui.button(Rect::new(x, r.y + 96.0, 280.0, 46.0), "Resume (Esc)") {
+    if ui.button(Rect::new(x, r.y + 96.0, 280.0, 46.0), if crate::touch::enabled() { "Resume" } else { "Resume (Esc)" }) {
         out = Some(PauseChoice::Resume);
     }
     if ui.button(Rect::new(x, r.y + 154.0, 280.0, 46.0), "Controls") {
@@ -1497,7 +1497,16 @@ pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, conf
         ornate(ui, c);
         ui.centered(&format!("Delete Exile_{}?", *chosen + 1), c.x + c.w / 2.0, c.y + 40.0, 22.0, WHITE);
         ui.centered("This cannot be undone.", c.x + c.w / 2.0, c.y + 68.0, 18.0, DIM);
-        ui.centered("Press Delete again to confirm, Esc to cancel", c.x + c.w / 2.0, c.y + 104.0, 17.0, GOLD_TEXT);
+        if crate::touch::enabled() {
+            if ui.button(Rect::new(c.x + 50.0, c.y + 88.0, 150.0, 34.0), "Delete") {
+                out = Some(SelectChoice::Delete);
+            }
+            if ui.button(Rect::new(c.x + c.w - 200.0, c.y + 88.0, 150.0, 34.0), "Cancel") {
+                out = Some(SelectChoice::Back);
+            }
+        } else {
+            ui.centered("Press Delete again to confirm, Esc to cancel", c.x + c.w / 2.0, c.y + 104.0, 17.0, GOLD_TEXT);
+        }
     }
     if crate::touch::enabled() {
         // Touch: a play button under the list and a back button in the corner.
