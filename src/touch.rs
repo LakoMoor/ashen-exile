@@ -25,6 +25,16 @@ pub fn portrait() -> bool {
 #[cfg(target_arch = "wasm32")]
 extern "C" {
     fn touch_device() -> i32;
+    fn haptic(ms: u32);
+}
+
+/// Vibrates the phone for `ms` milliseconds where the browser allows it.
+pub fn buzz(ms: u32) {
+    #[cfg(target_arch = "wasm32")]
+    unsafe {
+        haptic(ms)
+    };
+    let _ = ms;
 }
 
 /// Called once at start: a browser whose main pointer is a finger starts in

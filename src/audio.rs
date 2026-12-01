@@ -93,6 +93,13 @@ impl Audio {
 
     /// Plays each requested sound once, however many times it was asked for this frame.
     pub fn play(&self, requested: &mut Vec<Sound>) {
+        // Phones also feel the big moments: a tap when hurt, longer for a level or death.
+        if crate::touch::enabled() {
+            let ms = if requested.contains(&Sound::Death) { 220 } else if requested.contains(&Sound::Level) { 70 } else if requested.contains(&Sound::Hurt) { 25 } else { 0 };
+            if ms > 0 {
+                crate::touch::buzz(ms);
+            }
+        }
         if !self.muted {
             for (s, h) in &self.sounds {
                 if requested.contains(s) {

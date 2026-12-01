@@ -23,6 +23,8 @@
 miniquad_add_plugin({register_plugin(imports) {
   // A phone or tablet: the main pointer is a finger, so the game starts with touch controls.
   imports.env.touch_device = () => matchMedia('(pointer: coarse)').matches ? 1 : 0;
+  // A short buzz on phones that allow it (Android); silently nothing elsewhere.
+  imports.env.haptic = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
   Object.assign(imports.env, {save_status: () => 1, save_length: () => 0,
     save_read: () => {}, save_write: () => {}, save_invalid: () => {},
     online_publish: () => {}, online_count: () => 0, online_field: () => 0,
