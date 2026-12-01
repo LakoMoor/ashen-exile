@@ -624,6 +624,39 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
             }
         }
     }
+    // Ashen Hollow: drifts of pale ash along the path, some still smouldering
+    // with a few coals and charred sticks poking out.
+    if zone == 1 {
+        let ash = [rgb(196, 192, 186), rgb(172, 168, 162), rgb(214, 208, 200)];
+        let total = level.length();
+        let mut s = 3.0;
+        let mut n = 0u32;
+        while s < total - 3.0 {
+            n += 1;
+            s += 1.6 + r(95_000 + n) * 2.4;
+            let (mid, half, dir) = level.at(s);
+            let across = (r(95_100 + n) * 2.0 - 1.0).signum() * (0.5 + r(95_200 + n) * 0.5);
+            let p = mid + dir.perp() * across * half;
+            if level.dist(p) > -0.5 {
+                continue;
+            }
+            let k = 96_000 + n * 9;
+            let b = &mut chunks[at(p)].1;
+            let size = 0.8 + r(k) * 0.8;
+            for j in 0..3u32 {
+                let o = Vec2::from_angle(r(k + j) * 6.28) * size * 0.5 * r(k + 3 + j);
+                b.blob(p3(p + o, 0.0), vec3(size * (0.7 - j as f32 * 0.15), size * 0.24, size * (0.6 - j as f32 * 0.12)), 0.25, k + j, ash[(j + n) as usize % 3], GROUND);
+            }
+            if r(k + 6) < 0.55 {
+                for j in 0..3u32 {
+                    let o = Vec2::from_angle(r(k + 10 + j) * 6.28) * size * 0.3;
+                    b.blob(p3(p + o, size * 0.18), Vec3::splat(0.09 + r(k + 13 + j) * 0.06), 0.2, k + 13 + j, rgb(255, 120, 36), GLOW);
+                }
+                let a = Vec2::from_angle(r(k + 20) * 6.28);
+                b.limb(p3(p - a * size * 0.5, 0.05), p3(p + a * size * 0.6, 0.3), 0.05, 0.035, 4, rgb(30, 24, 20), PLAIN);
+            }
+        }
+    }
     // Vashra's Maw: the ribs of something vast rise from both edges of the path
     // and curl inward overhead without meeting.
     if zone == 7 {
