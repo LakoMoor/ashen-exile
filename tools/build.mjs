@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, cpSync } from 'node:fs';
 
 execFileSync('cargo', ['build', '--release', '--target', 'wasm32-unknown-unknown'], { stdio: 'inherit' });
 mkdirSync('dist', { recursive: true });
-for (const f of ['web/index.html', 'web/mq_js_bundle.js']) copyFileSync(f, 'dist/' + f.slice(4));
+for (const f of ['web/index.html', 'web/mq_js_bundle.js', 'web/app.webmanifest', 'web/icon.svg', 'web/icon-192.png', 'web/icon-512.png']) copyFileSync(f, 'dist/' + f.slice(4));
 copyFileSync('target/wasm32-unknown-unknown/release/ashen-exile.wasm', 'dist/ashen-exile.wasm');
 
 copyFileSync('web/online.js', 'dist/online.js');
