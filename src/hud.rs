@@ -21,9 +21,15 @@ enum Anchor {
     BottomRight,
 }
 
+/// A phone on its side is short: the HUD grows up to 30% there (capped by width)
+/// so globes, flasks and skill keys stay big enough to read and tap.
+fn short_boost() -> f32 {
+    1.0 + 0.3 * (1.0 - ((screen_height() - 400.0) / 300.0).clamp(0.0, 1.0))
+}
+
 fn pen(a: Anchor) -> Pen {
     let (w, h) = (screen_width(), screen_height());
-    let k = (h / 1125.0).min(w / 2000.0);
+    let k = (h / 1125.0 * short_boost()).min(w / 2000.0);
     let o = match a {
         Anchor::TopLeft => vec2(0.0, 0.0),
         Anchor::TopCenter => vec2(w / 2.0 - 1000.0 * k, 0.0),
@@ -842,8 +848,8 @@ fn boss_splash(g: &Game) {
 /// Corner minimap: the same automap, smaller, in a bronze-rimmed window at the top right.
 pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
     let (w, h) = (screen_width(), screen_height());
-    let size = (h * 0.24).min(w * 0.2);
-    let k = h / 1125.0;
+    let size = (h * 0.24 * short_boost()).min(w * 0.2);
+    let k = h / 1125.0 * short_boost();
     let r = Rect::new(w - size - 14.0 * k, 14.0 * k, size, size);
     minimap_in(v, g, time, r, k, true);
 }
