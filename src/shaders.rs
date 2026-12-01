@@ -221,6 +221,9 @@ fn material(fragment: &str, blend: Option<BlendFactor>, depth_write: bool, param
         color_blend: blend.map(|dst| {
             BlendState::new(Equation::Add, BlendFactor::Value(BlendValue::SourceAlpha), dst)
         }),
+        // Blended layers leave the framebuffer's alpha alone: the frame stays
+        // opaque instead of letting the page (or an image viewer) show through.
+        alpha_blend: blend.map(|_| BlendState::new(Equation::Add, BlendFactor::Zero, BlendFactor::One)),
         ..Default::default()
     };
     load_material(ShaderSource::Glsl { vertex: VERTEX, fragment }, params).expect("shader failed to compile")
@@ -252,4 +255,27 @@ impl Materials {
             glow: material(SOFT, Some(BlendFactor::One), false, Default::default()),
         }
     }
+}
+
+const SEAL: &str = r#"#version 100
+precision lowp float;
+void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }"#;
+
+const SEAL_VERTEX: &str = r#"#version 100
+attribute vec3 position;
+uniform mat4 Model;
+uniform mat4 Projection;
+void main() { gl_Position = Projection * Model * vec4(position, 1.0); }"#;
+
+/// A pass that leaves colour alone and sets the framebuffer's alpha to 1.
+pub fn seal_material() -> Material {
+    let params = MaterialParams {
+        pipeline_params: PipelineParams {
+            color_blend: Some(BlendState::new(Equation::Add, BlendFactor::Zero, BlendFactor::One)),
+            alpha_blend: Some(BlendState::new(Equation::Add, BlendFactor::One, BlendFactor::Zero)),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    load_material(ShaderSource::Glsl { vertex: SEAL_VERTEX, fragment: SEAL }, params).expect("seal shader")
 }

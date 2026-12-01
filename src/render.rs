@@ -22,6 +22,22 @@ thread_local! {
         .expect("bundled font");
 }
 
+thread_local! {
+    static SEAL: Material = crate::shaders::seal_material();
+}
+
+/// Makes the finished frame fully opaque. Blended 2D layers lower the
+/// framebuffer's alpha, which lets the page behind a web canvas (or the
+/// background of a screenshot viewer) wash the picture out.
+pub fn seal_alpha() {
+    set_default_camera();
+    SEAL.with(|m| {
+        gl_use_material(m);
+        draw_rectangle(0.0, 0.0, screen_width(), screen_height(), WHITE);
+        gl_use_default_material();
+    });
+}
+
 /// All text uses one cached glyph size and is scaled, so the font atlas is not rebuilt mid-frame.
 pub fn label(text: &str, x: f32, y: f32, size: f32, color: Color) {
     let size = size * 1.05;

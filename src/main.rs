@@ -104,7 +104,7 @@ async fn main() {
             renderer.world(&view, &game, time);
             draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.0, 0.0, 0.0, 0.65));
             render::label("Loading character...", screen_width() * 0.5 - 130.0, screen_height() * 0.5, 26.0, WHITE);
-            { if let Some(sh) = &shot { sh.frame(); } next_frame().await };
+            { render::seal_alpha(); if let Some(sh) = &shot { sh.frame(); } next_frame().await };
             continue;
         }
         if front < 2 {
@@ -169,7 +169,7 @@ async fn main() {
                 }
             }
             audio.play(&mut game.sounds);
-            { if let Some(sh) = &shot { sh.frame(); } next_frame().await };
+            { render::seal_alpha(); if let Some(sh) = &shot { sh.frame(); } next_frame().await };
             continue;
         }
         online::update(&game);
@@ -424,6 +424,6 @@ async fn main() {
             render::label(&format!("{} FPS", get_fps()), 16.0, screen_height() * 0.5, 24.0, WHITE);
         }
         audio.play(&mut game.sounds);
-        { if let Some(sh) = &shot { sh.frame(); } next_frame().await }
+        { render::seal_alpha(); if let Some(sh) = &shot { sh.frame(); } next_frame().await }
     }
 }
