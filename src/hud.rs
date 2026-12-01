@@ -350,6 +350,10 @@ fn cooldown(p: Pen, x: f32, y: f32, w: f32, left: f32, total: f32) {
 }
 
 fn keycap(p: Pen, x: f32, y: f32, key: &str) {
+    // Touch play has no keys to name.
+    if crate::touch::enabled() {
+        return;
+    }
     p.rect(x - 13.0, y - 9.0, 26.0, 19.0, rgb(14, 12, 11));
     p.bevel(x - 13.0, y - 9.0, 26.0, 19.0);
     if key == "1" {
@@ -363,6 +367,9 @@ fn keycap(p: Pen, x: f32, y: f32, key: &str) {
 
 /// Little mouse with one button highlighted (0 left, 1 middle, 2 right).
 fn mousecap(p: Pen, x: f32, y: f32, button: usize) {
+    if crate::touch::enabled() {
+        return;
+    }
     // A rounded mouse: dark outline, pale body, the used button lit in gold.
     let (w, top, h) = (16.0, y - 10.0, 21.0);
     p.circle(x, top + 7.0, w / 2.0 + 1.5, rgb(14, 12, 11));

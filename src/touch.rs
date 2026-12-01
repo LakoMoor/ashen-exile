@@ -44,6 +44,11 @@ pub fn detect() {
     if unsafe { touch_device() } != 0 {
         TOUCHED.store(true, Ordering::Relaxed);
     }
+    // Screenshot runs can ask for the touch layout on a wide window: ASHEN_TOUCH=1.
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("ASHEN_TOUCH").is_ok() {
+        TOUCHED.store(true, Ordering::Relaxed);
+    }
 }
 
 pub fn enabled() -> bool {
