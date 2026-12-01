@@ -1786,6 +1786,11 @@ thread_local! {
     static VENDOR_PICK: std::cell::Cell<Option<(bool, usize)>> = const { std::cell::Cell::new(None) };
 }
 
+/// Picks a ware at a vendor as if tapped (screenshot staging).
+pub fn pick_buy(i: usize) {
+    VENDOR_PICK.with(|c| c.set(Some((false, i))));
+}
+
 /// Picks an inventory item at a vendor as if tapped (screenshot staging).
 pub fn pick_sell(i: usize) {
     VENDOR_PICK.with(|c| c.set(Some((true, i))));
@@ -1838,12 +1843,21 @@ pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
                 let price = if selling { sell_price(it) } else { buy_price(it) };
                 let label = format!("{} {}", if selling { "Sell" } else { "Buy" }, price);
                 let br = Rect::new(r.x + r.w / 2.0 - 70.0, r.y + r.h - 40.0, 140.0, 30.0);
-                ui.text(&it.name, r.x + 24.0, r.y + r.h - 18.0, 16.0, rarity_color(it.rarity));
                 if ui.button(br, &label) {
                     if selling { sell = Some(i) } else { buy = Some(i) }
                     picked = None;
                 }
-                let anchored = Ui { mouse: vec2(r.x + 4.0, br.y - 8.0), ..*ui };
+                // Gold frame on the picked cell or row; the tooltip goes over the
+                // other half so the picked side stays in view.
+                let cell = if selling {
+                    Rect::new(rx + (i % 10) as f32 * 37.0, ry + 84.0 + (i / 10) as f32 * 37.0, 35.0, 35.0)
+                } else {
+                    Rect::new(r.x + 24.0, r.y + 84.0 + i as f32 * 27.0, 372.0, 24.0)
+                };
+                ui.border(cell, GOLD_TEXT);
+                ui.border(Rect::new(cell.x - 1.0, cell.y - 1.0, cell.w + 2.0, cell.h + 2.0), GOLD_TEXT);
+                let anchor = if selling || !tall { vec2(r.x + 4.0, r.y + 300.0) } else { vec2(r.x + 4.0, br.y - 8.0) };
+                let anchored = Ui { mouse: anchor, ..*ui };
                 item_tip(&anchored, it, None);
             }
             None => {
