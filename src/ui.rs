@@ -1736,7 +1736,26 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
         draw_circle(p.x * s, p.y * s, w * 0.5 * s, Color::new(0.25, 0.28, 0.26, 0.9));
         prev = p;
     }
-    // Forests: clusters of little inked trees, kept off the route.
+    // Forests: clusters of little inked trees, kept off the route, the
+    // waypoints, their names and the region names.
+    let regions: Vec<(String, Vec2)> = ["Cinder Reach", "The Salt Fens", "Greywood"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.to_string(), at((0.18 + i as f32 * 0.3, 0.14 + (i % 2) as f32 * 0.74))))
+        .collect();
+    let clear = |p: Vec2| {
+        let near_node = NODES.iter().any(|&n| {
+            let c = at(n);
+            p.distance(c) < 30.0 || Rect::new(c.x - 105.0, c.y + 8.0, 210.0, 42.0).contains(p)
+        });
+        let near_trail = NODES.windows(2).any(|w| {
+            let (a, b) = (at(w[0]), at(w[1]));
+            let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+            p.distance(a.lerp(b, t)) < 12.0
+        });
+        let near_region = regions.iter().any(|(n, q)| Rect::new(q.x - 8.0, q.y - 30.0, ui.width(n, 26.0) + 16.0, 40.0).contains(p));
+        !(near_node || near_trail || near_region)
+    };
     for c in 0..26 {
         let centre = (hash(seed + 100 + c * 3), hash(seed + 101 + c * 3));
         if NODES.iter().any(|n| (n.0 - centre.0).abs() < 0.06 && (n.1 - centre.1).abs() < 0.08) {
@@ -1744,7 +1763,7 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
         }
         for t in 0..18 {
             let p = at((centre.0 + (hash(seed + c * 50 + t) - 0.5) * 0.09, centre.1 + (hash(seed + c * 50 + t + 25) - 0.5) * 0.12));
-            if !r.contains(p) {
+            if !r.contains(p) || !clear(p) {
                 continue;
             }
             let (x, y) = (p.x * s, p.y * s);
