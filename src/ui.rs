@@ -1132,7 +1132,7 @@ pub fn death(ui: &Ui, g: &Game) -> (bool, bool) {
     ui.centered(&format!("Level {}   ·   {} kills", g.player.level, g.kills), ui.w / 2.0, cy + 64.0, 18.0, DIM);
     let bw = 280.0;
     let by = (ui.h * 0.66).max(cy + 110.0);
-    let a = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, by, bw, 46.0), "Resurrect (R)");
+    let a = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, by, bw, 46.0), if crate::touch::enabled() { "Resurrect" } else { "Resurrect (R)" });
     let b = ui.button(Rect::new(ui.w / 2.0 - bw / 2.0, by + 56.0, bw, 40.0), "New character");
     (a, b)
 }
@@ -1420,7 +1420,8 @@ pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, conf
     };
     ornate(ui, r);
     ui.text("Filter Characters:", r.x + 16.0, r.y + 32.0, 17.0, DIM);
-    let filter = Rect::new(r.x + 160.0, r.y + 14.0, r.w - 214.0, 26.0);
+    let fx = r.x + 16.0 + ui.width("Filter Characters:", 17.0) + 10.0;
+    let filter = Rect::new(fx, r.y + 14.0, r.x + r.w - 54.0 - fx, 26.0);
     ui.rect(filter, Color::new(0.0, 0.0, 0.0, 0.85));
     ui.border(filter, Color::new(0.3, 0.27, 0.24, 1.0));
     ui.text("[Show All]", filter.x + 8.0, r.y + 33.0, 17.0, WHITE);
