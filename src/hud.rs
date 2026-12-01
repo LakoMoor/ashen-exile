@@ -854,6 +854,11 @@ pub fn minimap_portrait(v: &crate::render::View, g: &Game, time: f32) {
     if g.enemies.iter().any(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle)) {
         return;
     }
+    // Wait for the area title to clear; it sits across the same spot.
+    let (seen, t0) = AREA_SEEN.with(|c| c.get());
+    if seen != g.area || get_time() - t0 < 3.5 {
+        return;
+    }
     let l = crate::touch::layout();
     let u = l.u;
     let size = 25.0 * u;
