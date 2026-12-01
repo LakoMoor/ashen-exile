@@ -765,7 +765,9 @@ fn area_splash(g: &Game) {
         c.get()
     });
     let t = (now - t0) as f32;
-    if t > 3.5 || g.dead || QUIET.with(|c| c.get()) {
+    // The boss bar takes the top of the screen once she wakes.
+    let boss_bar = g.enemies.iter().any(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle));
+    if t > 3.5 || g.dead || boss_bar || QUIET.with(|c| c.get()) {
         return;
     }
     let a = ((t - 0.2) / 0.5).clamp(0.0, 1.0) * ((3.5 - t) / 0.9).min(1.0);
