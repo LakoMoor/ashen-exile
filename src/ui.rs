@@ -1641,7 +1641,7 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
         if over && ui.left { *on = !*on; }
     };
     let mut sound = !s.muted;
-    toggle("Sound (M)", r.y + 126.0, &mut sound);
+    toggle(if crate::touch::enabled() { "Sound" } else { "Sound (M)" }, r.y + 126.0, &mut sound);
     s.muted = !sound;
     // Phones get a vibration switch; everything below moves down to make room.
     let o = if crate::touch::enabled() {
@@ -1652,17 +1652,32 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
     };
     section(ui, r, "Graphics", r.y + 190.0 + o);
     toggle("Shadows", r.y + 202.0 + o, &mut s.shadows);
-    toggle("Show FPS (F3)", r.y + 238.0 + o, &mut s.show_fps);
+    toggle(if crate::touch::enabled() { "Show FPS" } else { "Show FPS (F3)" }, r.y + 238.0 + o, &mut s.show_fps);
     section(ui, r, "Controls", r.y + 300.0 + o);
     let keys = [
         ("Move", "WASD / LMB"), ("Fireball", "RMB"), ("Frost Nova / Leap Slam", "Q / E"),
         ("Dodge roll", "Space"), ("Flasks", "1 / 2"), ("Inventory · Gems · Passives", "I · G · P"),
         ("Character · Party", "C · O"), ("Map · World map · Portal", "Tab · U · T"),
     ];
-    for (i, (k, v)) in keys.iter().enumerate() {
-        let y = r.y + 326.0 + o + i as f32 * 24.0;
-        ui.text(k, r.x + 30.0, y, 16.0, DIM);
-        keycaps(ui, v, r.x + 300.0, y);
+    if crate::touch::enabled() {
+        // No keyboard on a phone: what each on-screen control does instead.
+        let touch = [
+            ("Move", "left thumb: stick under it"), ("Attack · loot · talk", "big button"),
+            ("Fireball · Nova · Leap", "the three round buttons"), ("Dodge roll", "small top button"),
+            ("Flasks", "red and blue bottles"), ("Bag · Gems · Passives", "top bar"),
+            ("Map · Pause", "top bar"),
+        ];
+        for (i, (k, v)) in touch.iter().enumerate() {
+            let y = r.y + 326.0 + o + i as f32 * 24.0;
+            ui.text(k, r.x + 30.0, y, 16.0, DIM);
+            ui.text(v, r.x + 270.0, y, 16.0, WHITE);
+        }
+    } else {
+        for (i, (k, v)) in keys.iter().enumerate() {
+            let y = r.y + 326.0 + o + i as f32 * 24.0;
+            ui.text(k, r.x + 30.0, y, 16.0, DIM);
+            keycaps(ui, v, r.x + 300.0, y);
+        }
     }
     *s != before
 }
