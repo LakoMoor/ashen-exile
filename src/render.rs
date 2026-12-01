@@ -727,6 +727,41 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
             }
         }
     }
+    // Clifftop Ruin: stubs of old walls in cut blocks run beside the path,
+    // broken to ragged heights, with fallen blocks at their feet.
+    if key.0 != crate::sim::TOWN && zone == 0 {
+        let total = level.length();
+        let mut s = 6.0;
+        let mut n = 0u32;
+        while s < total - 6.0 {
+            n += 1;
+            s += 7.0 + r(88_000 + n) * 7.0;
+            let side = if r(88_100 + n) < 0.5 { -1.0 } else { 1.0 };
+            let blocks = 4 + (r(88_200 + n) * 4.0) as u32;
+            for i in 0..blocks {
+                let (mid, half, dir) = level.at(s + i as f32 * 0.86);
+                let p = mid + dir.perp() * side * (half - 0.9);
+                if level.dist(p) > -0.4 {
+                    continue;
+                }
+                let k = 89_000 + n * 23 + i * 3;
+                let b = &mut chunks[at(p)].1;
+                let col = bio.stone[(k % 4) as usize];
+                // Taller in the middle of the run, crumbling at the ends.
+                let mid_t = 1.0 - ((i as f32 + 0.5) / blocks as f32 - 0.5).abs() * 2.0;
+                let courses = 1 + (mid_t * (2.0 + r(k) * 3.0)).round() as u32;
+                for c in 0..courses {
+                    let y = c as f32 * 0.42;
+                    let off = dir * (if c % 2 == 0 { 0.0 } else { 0.18 });
+                    b.limb(p3(p + off, y), p3(p + off, y + 0.4), 0.56, 0.54, 4, col, ROCK);
+                }
+                if r(k + 1) < 0.35 {
+                    let fall = p + dir.perp() * -side * (0.7 + r(k + 2) * 0.6) + dir * (r(k + 3) - 0.5);
+                    b.blob(p3(fall, 0.16), vec3(0.32, 0.18, 0.26), 0.15, k + 4, col, ROCK);
+                }
+            }
+        }
+    }
     // Vashra's Maw: the ribs of something vast rise from both edges of the path
     // and curl inward overhead without meeting.
     if zone == 7 {
