@@ -87,7 +87,9 @@ fn pointers() -> Vec<Pointer> {
         return t
             .into_iter()
             .filter(|t| !matches!(t.phase, TouchPhase::Ended | TouchPhase::Cancelled))
-            .map(|t| Pointer { id: t.id, pos: t.position, started: t.phase == TouchPhase::Started })
+            // Touches arrive in physical pixels; the layout (like the mouse) is in
+            // logical ones, so on a 2x or 3x phone screen every tap missed its button.
+            .map(|t| Pointer { id: t.id, pos: t.position / miniquad::window::dpi_scale(), started: t.phase == TouchPhase::Started })
             .collect();
     }
     if TOUCHED.load(Ordering::Relaxed) {

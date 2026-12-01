@@ -1086,6 +1086,12 @@ pub fn touch_controls(t: &crate::touch::Touch, g: &Game) {
         let left = pl.cooldowns[k];
         if left > 0.0 {
             pie(c, r * 0.95, (left / SKILLS[k].cooldown).min(1.0), alpha(BLACK, 0.62));
+            // Seconds left, big enough to read at a glance under a thumb.
+            let txt = if left >= 1.0 { format!("{:.0}", left.ceil()) } else { format!("{:.1}", left) };
+            let size = r * 0.62;
+            let tw = label_width(&txt, size);
+            label(&txt, c.x - tw / 2.0 + r * 0.04, c.y + size * 0.36 + r * 0.04, size, alpha(BLACK, 0.85));
+            label(&txt, c.x - tw / 2.0, c.y + size * 0.36, size, rgb(250, 236, 210));
         }
         if pl.mana < pl.mana_cost(k) {
             draw_circle(c.x, c.y, r * 0.95, alpha(rgb(20, 30, 120), 0.5));
