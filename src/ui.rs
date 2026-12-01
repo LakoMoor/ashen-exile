@@ -1708,6 +1708,7 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
             ("Flasks", "red and blue bottles"),
             ("Bag · Gems · Passives", if crate::touch::portrait() { "top bar" } else { "bottom left · top left" }),
             ("Map · Pause", if crate::touch::portrait() { "top bar" } else { "top left" }),
+            ("Portal · Character · Party", "pause menu"),
         ];
         for (i, (k, v)) in touch.iter().enumerate() {
             let y = r.y + 326.0 + o + i as f32 * 24.0;
