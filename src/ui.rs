@@ -70,6 +70,16 @@ impl Ui {
         let s = (screen_width() / (width + 70.0)).min(screen_height() / (height + 200.0));
         Ui { s, w: screen_width() / s, h: screen_height() / s, mouse: Vec2::from(mouse_position()) / s, left: self.left, right: self.right }
     }
+    /// Wide windows on a short screen (a phone on its side) grow to the full
+    /// height, so their grid cells can be tapped; elsewhere the same as `fit`.
+    pub fn fit_short(&self, width: f32, height: f32) -> Ui {
+        if screen_height() < 560.0 {
+            let s = (screen_width() / (width + 20.0)).min(screen_height() / (height + 70.0));
+            Ui { s, w: screen_width() / s, h: screen_height() / s, mouse: Vec2::from(mouse_position()) / s, left: self.left, right: self.right }
+        } else {
+            self.fit(width)
+        }
+    }
     pub fn fit(&self, width: f32) -> Ui {
         let s = self.s.min(screen_width() / (width + 40.0));
         Ui { s, w: screen_width() / s, h: screen_height() / s, mouse: Vec2::from(mouse_position()) / s, left: self.left, right: self.right }
@@ -839,7 +849,7 @@ pub fn passives(ui: &Ui, g: &mut Game) {
     // so the nodes are big enough to tap.
     let tall = crate::touch::portrait();
     let (w, h) = if tall { (440.0, 760.0) } else { (760.0, 480.0) };
-    let ui = &if tall { ui.fill(w, h) } else { ui.fit(w) };
+    let ui = &if tall { ui.fill(w, h) } else { ui.fit_short(w, h) };
     let r = window(ui, w, h, &match g.player.points { 0 => "Passive Tree".to_string(), 1 => "Passive Tree  ·  1 point".to_string(), n => format!("Passive Tree  ·  {} points", n) });
     let c = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 10.0);
     let at = |i: usize| if tall { c + vec2(TREE[i].pos.1 * 118.0, TREE[i].pos.0 * 104.0) } else { c + vec2(TREE[i].pos.0 * 108.0, TREE[i].pos.1 * 100.0) };
@@ -1793,7 +1803,7 @@ pub fn stash(ui: &Ui, g: &mut Game) {
     // Side by side on a wide screen; stacked on a phone so the cells stay big enough to tap.
     let tall = crate::touch::portrait();
     let (w, h, d) = if tall { (420.0, 620.0, vec2(-400.0, 270.0)) } else { (820.0, 370.0, Vec2::ZERO) };
-    let ui = &if tall { ui.fill(w, h) } else { ui.fit(w) };
+    let ui = &if tall { ui.fill(w, h) } else { ui.fit_short(w, h) };
     let r = window(ui, w, h, "Stash");
     let mut tip = None;
     let (rx, ry) = (r.x + 424.0 + d.x, r.y + d.y);
@@ -1831,7 +1841,7 @@ pub fn pick_sell(i: usize) {
 pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
     let tall = crate::touch::portrait();
     let (w, h, d) = if tall { (420.0, 650.0, vec2(-400.0, 262.0)) } else { (820.0, 390.0, Vec2::ZERO) };
-    let ui = &if tall { ui.fill(w, h) } else { ui.fit(w) };
+    let ui = &if tall { ui.fill(w, h) } else { ui.fit_short(w, h) };
     let r = window(ui, w, h, if smith { "Brannoc, the Weaponsmith" } else { "Orla, the Trader" });
     let mut tip = None;
     let gold = format!("{}", g.gold);
