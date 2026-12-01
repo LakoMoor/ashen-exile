@@ -95,8 +95,9 @@ impl View {
         let shake = vec3((time * 71.0).sin(), (time * 93.0).cos(), 0.0) * g.shake * 0.35;
         let focus = p3(camera, 0.6);
         let aspect = screen_width() / screen_height();
-        // Tall screens keep about 12 units across, so the hero is not lost in a sliver.
-        let top = (VIEW_HEIGHT / 2.0).max(6.0 / aspect);
+        // Tall screens keep about 10 units across: closer than landscape, so on a
+        // phone the hero and monsters are big enough to read under the thumbs.
+        let top = (VIEW_HEIGHT / 2.0).max(5.0 / aspect);
         // On a phone the controls cover the bottom, so the hero sits a little higher.
         let lift = if aspect < 0.95 { top * 0.12 } else { 0.0 };
         let right = vec3(1.0, 0.0, -1.0).normalize();
