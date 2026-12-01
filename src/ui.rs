@@ -1273,8 +1273,6 @@ pub enum SelectChoice {
     Back,
 }
 
-/// Character selection: a framed list on the left with "Create Character" and every saved hero.
-/// `chosen` is the highlighted row; `confirm` is set while a delete waits for a second press.
 thread_local! {
     static HERO: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -1320,6 +1318,8 @@ pub fn hero_plate(ui: &Ui, feet: Vec2, index: usize, level: u32) {
     ui.centered(&sub, p.x, r.y + 49.0, 16.0, Color::new(0.82, 0.78, 0.7, 1.0));
 }
 
+/// Character selection: a framed list on the left with "Create Character" and every saved hero.
+/// `chosen` is the highlighted row; `confirm` is set while a delete waits for a second press.
 pub fn select(ui: &Ui, heroes: &[crate::save::Summary], chosen: &mut usize, confirm: bool) -> Option<SelectChoice> {
     // Sky gradient at the top and dark ground at the bottom frame the 3D hero.
     let r = if crate::touch::portrait() {
@@ -1556,6 +1556,30 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
 }
 
 /// A column of item rows; returns the clicked row. `price` adds a gold figure.
+/// A grid of item icons, `cols` wide with `slots` cells. Returns the clicked item.
+fn item_grid(ui: &Ui, x: f32, y: f32, cols: usize, slots: usize, items: &[Item], tip: &mut Option<Item>) -> Option<usize> {
+    let cell = 37.0;
+    let mut hit = None;
+    for i in 0..slots {
+        let b = Rect::new(x + (i % cols) as f32 * cell, y + (i / cols) as f32 * cell, cell - 2.0, cell - 2.0);
+        ui.rect(b, Color::new(0.05, 0.045, 0.04, 1.0));
+        ui.border(b, Color::new(0.2, 0.17, 0.12, 1.0));
+        if let Some(it) = items.get(i) {
+            let rc = rarity_color(it.rarity);
+            ui.grad(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0), Color::new(0.03, 0.04, 0.07, 1.0), Color::new(rc.r * 0.16, rc.g * 0.16, rc.b * 0.2 + 0.04, 1.0));
+            item_glyph(ui, b, it);
+            if b.contains(ui.mouse) {
+                ui.border(b, GOLD_TEXT);
+                *tip = Some(it.clone());
+                if ui.left {
+                    hit = Some(i);
+                }
+            }
+        }
+    }
+    hit
+}
+
 fn item_column(ui: &Ui, x: f32, y: f32, w: f32, rows: usize, items: &[Item], price: &dyn Fn(&Item) -> Option<u32>, budget: u32, tip: &mut Option<Item>) -> Option<usize> {
     let mut hit = None;
     for i in 0..rows {
@@ -1630,19 +1654,16 @@ fn show_tip(ui: &Ui, tip: Option<Item>) {
 
 pub fn stash(ui: &Ui, g: &mut Game) {
     let ui = &ui.fit(820.0);
-    let r = window(ui, 820.0, 540.0, "Stash");
+    let r = window(ui, 820.0, 370.0, "Stash");
     let mut tip = None;
-    let none = |_: &Item| None;
     ui.text(&format!("Personal tab  {} / {}", g.stash.len(), STASH_SIZE), r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
     ui.text(&format!("Inventory  {} / {}", g.player.inventory.len(), crate::sim::INVENTORY_SIZE), r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
-    // Two columns of the stash on the left half, scrolled to the newest items.
-    let half = 30;
-    let a = item_column(ui, r.x + 24.0, r.y + 80.0, 182.0, 15, &g.stash[..g.stash.len().min(half / 2)], &none, u32::MAX, &mut tip);
-    let b = item_column(ui, r.x + 212.0, r.y + 80.0, 182.0, 15, g.stash.get(15..).unwrap_or(&[]), &none, u32::MAX, &mut tip).map(|i| i + 15);
-    let inv = item_column(ui, r.x + 424.0, r.y + 80.0, 372.0, 15, &g.player.inventory, &none, u32::MAX, &mut tip);
+    // Both sides as icon grids with a cell for every slot, so nothing is out of reach.
+    let a = item_grid(ui, r.x + 24.0, r.y + 84.0, 10, STASH_SIZE, &g.stash, &mut tip);
+    let inv = item_grid(ui, r.x + 424.0, r.y + 84.0, 10, crate::sim::INVENTORY_SIZE, &g.player.inventory, &mut tip);
     ui.text("Click an item to move it between stash and inventory.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
     show_tip(ui, tip);
-    if let Some(i) = a.or(b) {
+    if let Some(i) = a {
         g.from_stash(i);
     }
     if let Some(i) = inv {
