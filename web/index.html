@@ -9,7 +9,7 @@
 <title>Ashen Exile</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#0e0b0c}canvas{width:100%;height:100%;display:block;outline:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}html,body{overscroll-behavior:none} #online{position:absolute;top:calc(min(24vh,20vw) + 76px);right:12px;background:#181612eb;color:#d8c69a;border:1px solid #8b7548;padding:8px;font:14px Georgia;z-index:2}#online button,#chat button{background:#30271d;color:#ead9ab;border:1px solid #8b7548;padding:5px;cursor:pointer} #chat{position:absolute;left:12px;bottom:150px;width:min(340px,45vw);background:#100e0ddc;color:#e9ddbe;border:1px solid #796641;padding:8px;font:14px Georgia;z-index:2}#chat-log{height:100px;overflow-y:auto;overflow-wrap:anywhere}#chat-form{display:flex;gap:4px}#chat-input{min-width:0;flex:1;background:#171512;color:#fff;border:1px solid #796641;padding:5px}
 /* Portrait phones: the game's top bar holds the globes, so the online box sits under it and the chat above the controls. */
-@media (max-aspect-ratio: 1/1){#online{top:auto;bottom:calc(64vw + 8px);right:8px;left:auto;font-size:12px;padding:5px;max-width:52vw}#online button{padding:3px;font-size:12px}#chat{left:8px;bottom:calc(64vw + 8px);width:44vw;font-size:12px}#chat-log{height:64px}}</style>
+@media (max-aspect-ratio: 1/1){#online{top:auto;bottom:calc(60vw + 6px);left:6px;right:auto;font-size:11px;padding:3px 5px;max-width:46vw;background:#181612b0;border-color:#8b754880}#online button{padding:2px 4px;font-size:11px}#chat{left:6px;bottom:calc(60vw + 40px);width:44vw;font-size:12px}#chat-log{height:64px}}</style>
 </head>
 <body>
 <canvas id="glcanvas" tabindex="1"></canvas>
