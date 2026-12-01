@@ -552,6 +552,78 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
     // Trees, ruins, graves and braziers along the way.
     let zone = if key.0 == crate::sim::TOWN { 0 } else { (key.0 - 1) % 8 };
     let weeping = zone == 5 || zone == 2;
+    // The Bone Garden is strewn with the dead: skulls, long bones and ribcages
+    // half sunk in the dust, thickest towards the path's edges.
+    if zone == 4 {
+        let bone = rgb(188, 178, 150);
+        let aged = rgb(150, 138, 110);
+        let total = level.length();
+        let mut s = 3.0;
+        let mut n = 0u32;
+        while s < total - 3.0 {
+            n += 1;
+            s += 0.9 + r(90_000 + n) * 1.2;
+            let (mid, half, dir) = level.at(s);
+            let across = (r(90_100 + n) * 2.0 - 1.0).signum() * (0.25 + r(90_200 + n).sqrt() * 0.75);
+            let p = mid + dir.perp() * across * half * 0.9;
+            if level.dist(p) > -0.6 {
+                continue;
+            }
+            let k = 91_000 + n * 7;
+            let b = &mut chunks[at(p)].1;
+            let col = if r(k) < 0.5 { bone } else { aged };
+            let a = Vec2::from_angle(r(k + 1) * std::f32::consts::TAU);
+            // Bones are flat strips lit from above: thin round limbs turn dark
+            // on the side the camera sees.
+            let face = vec3(1.0, 0.0, -1.0).normalize();
+            let strip = |b: &mut crate::mesh::Builder, u: Vec3, v: Vec3, w: f32| {
+                let d = v - u;
+                let flat = vec3(-d.z, 0.0, d.x).normalize_or_zero();
+                let side = if d.y.abs() > d.length() * 0.4 { face } else { flat } * w;
+                b.quad([u - side, u + side, v + side, v - side], [Vec2::ZERO; 4], Vec3::Y, col, PLAIN);
+            };
+            match (r(k + 2) * 5.0) as u32 {
+                0 | 1 => {
+                    // Skull: a pale dome with a jaw and two dark sockets facing the camera.
+                    let c = p3(p, 0.16);
+                    b.blob(c, vec3(0.22, 0.19, 0.24), 0.05, k, col, PLAIN);
+                    b.blob(c + vec3(0.1, -0.08, 0.1), vec3(0.14, 0.07, 0.14), 0.05, k + 1, col, PLAIN);
+                    for side in [-1.0f32, 1.0] {
+                        let e = c + vec3(0.14, 0.02, 0.14) + face * side * 0.08;
+                        b.blob(e, Vec3::splat(0.05), 0.0, k + 2, rgb(20, 16, 14), PLAIN);
+                    }
+                }
+                2 | 3 => {
+                    // A long bone with knobbed ends, lying in the dust.
+                    let h = a * (0.3 + r(k + 3) * 0.2);
+                    strip(b, p3(p - h, 0.05), p3(p + h, 0.05), 0.05);
+                    for e in [p - h, p + h] {
+                        b.blob(p3(e, 0.06), Vec3::splat(0.08), 0.1, k + 4, col, PLAIN);
+                    }
+                }
+                _ => {
+                    // A ribcage: a spine and curved ribs arching up out of the ground.
+                    let h = a * 0.55;
+                    strip(b, p3(p - h, 0.07), p3(p + h, 0.07), 0.06);
+                    for i in 0..5 {
+                        let t = -0.8 + i as f32 * 0.4;
+                        let base = p + h * t;
+                        for side in [-1.0f32, 1.0] {
+                            let out = a.perp() * side;
+                            // Three segments bowing out and down, shorter towards the ends.
+                            let span = 1.0 - t.abs() * 0.35;
+                            let p1 = p3(base + out * 0.16 * span, 0.2 * span);
+                            let p2 = p3(base + out * 0.34 * span + h * 0.06, 0.16 * span);
+                            let p3_ = p3(base + out * 0.44 * span + h * 0.1, 0.02);
+                            strip(b, p3(base, 0.08), p1, 0.03);
+                            strip(b, p1, p2, 0.028);
+                            strip(b, p2, p3_, 0.024);
+                        }
+                    }
+                }
+            }
+        }
+    }
     let mut fires = vec![];
     for (n, (p, kind, sz)) in level.props(seed).into_iter().enumerate() {
         let k = 80_000 + n as u32 * 29;
