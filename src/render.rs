@@ -657,6 +657,45 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
             }
         }
     }
+    // The Coil: long shed serpent skins lie in S-curves by the path, pale and
+    // banded like scales.
+    if zone == 3 {
+        let total = level.length();
+        let mut s = 4.0;
+        let mut n = 0u32;
+        while s < total - 4.0 {
+            n += 1;
+            s += 4.0 + r(97_000 + n) * 5.0;
+            let (mid, half, dir) = level.at(s);
+            let across = (r(97_100 + n) * 2.0 - 1.0).signum() * (0.45 + r(97_200 + n) * 0.4);
+            let p = mid + dir.perp() * across * half;
+            if level.dist(p) > -1.2 {
+                continue;
+            }
+            let k = 98_000 + n * 13;
+            let b = &mut chunks[at(p)].1;
+            let a = Vec2::from_angle(r(k) * 6.28);
+            let len = 2.6 + r(k + 1) * 1.8;
+            let wig = 0.35 + r(k + 2) * 0.25;
+            let segs = 16;
+            let pt = |i: usize| {
+                let t = i as f32 / segs as f32;
+                p + a * (t - 0.5) * len + a.perp() * (t * 9.0 + r(k + 3) * 6.0).sin() * wig
+            };
+            for i in 0..segs {
+                let t = i as f32 / segs as f32;
+                let (u, v) = (pt(i), pt(i + 1));
+                let d = (v - u).normalize_or_zero().perp();
+                // Widest a third of the way along, tapering to a tail.
+                let w = |t: f32| 0.2 * (1.0 - ((t - 0.3) / 0.75).abs()).max(0.15);
+                let (wu, wv) = (w(t), w(t + 1.0 / segs as f32));
+                let col = if i % 2 == 0 { rgb(176, 166, 128) } else { rgb(148, 136, 102) };
+                b.quad([p3(u - d * wu, 0.03), p3(u + d * wu, 0.03), p3(v + d * wv, 0.03), p3(v - d * wv, 0.03)], [Vec2::ZERO; 4], Vec3::Y, col, PLAIN);
+                // A darker spine line down the middle.
+                b.quad([p3(u - d * wu * 0.2, 0.035), p3(u + d * wu * 0.2, 0.035), p3(v + d * wv * 0.2, 0.035), p3(v - d * wv * 0.2, 0.035)], [Vec2::ZERO; 4], Vec3::Y, rgb(110, 98, 70), PLAIN);
+            }
+        }
+    }
     // Vashra's Maw: the ribs of something vast rise from both edges of the path
     // and curl inward overhead without meeting.
     if zone == 7 {
