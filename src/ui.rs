@@ -64,6 +64,11 @@ impl Ui {
         self.text(t, x - self.width(t, size) / 2.0, y, size, c);
     }
     /// The same canvas, scaled down if needed so a window `width` units wide fits the screen.
+    /// Scales a `width` x `height` window up or down to fill the screen.
+    pub fn fill(&self, width: f32, height: f32) -> Ui {
+        let s = (screen_width() / (width + 70.0)).min(screen_height() / (height + 200.0));
+        Ui { s, w: screen_width() / s, h: screen_height() / s, mouse: Vec2::from(mouse_position()) / s, left: self.left, right: self.right }
+    }
     pub fn fit(&self, width: f32) -> Ui {
         let s = self.s.min(screen_width() / (width + 40.0));
         Ui { s, w: screen_width() / s, h: screen_height() / s, mouse: Vec2::from(mouse_position()) / s, left: self.left, right: self.right }
@@ -1669,15 +1674,20 @@ fn show_tip(ui: &Ui, tip: Option<Item>) {
 }
 
 pub fn stash(ui: &Ui, g: &mut Game) {
-    let ui = &ui.fit(820.0);
-    let r = window(ui, 820.0, 370.0, "Stash");
+    // Side by side on a wide screen; stacked on a phone so the cells stay big enough to tap.
+    let tall = crate::touch::portrait();
+    let (w, h, d) = if tall { (420.0, 620.0, vec2(-400.0, 270.0)) } else { (820.0, 370.0, Vec2::ZERO) };
+    let ui = &if tall { ui.fill(w, h) } else { ui.fit(w) };
+    let r = window(ui, w, h, "Stash");
     let mut tip = None;
+    let (rx, ry) = (r.x + 424.0 + d.x, r.y + d.y);
     ui.text(&format!("Personal tab  {} / {}", g.stash.len(), STASH_SIZE), r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
-    ui.text(&format!("Inventory  {} / {}", g.player.inventory.len(), crate::sim::INVENTORY_SIZE), r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    ui.text(&format!("Inventory  {} / {}", g.player.inventory.len(), crate::sim::INVENTORY_SIZE), rx, ry + 66.0, 18.0, GOLD_TEXT);
     // Both sides as icon grids with a cell for every slot, so nothing is out of reach.
     let a = item_grid(ui, r.x + 24.0, r.y + 84.0, 10, STASH_SIZE, &g.stash, &mut tip, &mut None);
-    let inv = item_grid(ui, r.x + 424.0, r.y + 84.0, 10, crate::sim::INVENTORY_SIZE, &g.player.inventory, &mut tip, &mut None);
-    ui.text("Click an item to move it between stash and inventory.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
+    let inv = item_grid(ui, rx, ry + 84.0, 10, crate::sim::INVENTORY_SIZE, &g.player.inventory, &mut tip, &mut None);
+    let hint = if tall { "Tap an item to move it across." } else { "Click an item to move it between stash and inventory." };
+    ui.text(hint, r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
     show_tip(ui, tip);
     if let Some(i) = a {
         g.from_stash(i);
@@ -1688,32 +1698,38 @@ pub fn stash(ui: &Ui, g: &mut Game) {
 }
 
 pub fn vendor(ui: &Ui, g: &mut Game, smith: bool) {
-    let ui = &ui.fit(820.0);
-    let r = window(ui, 820.0, 390.0, if smith { "Brannoc, the Weaponsmith" } else { "Orla, the Trader" });
+    let tall = crate::touch::portrait();
+    let (w, h, d) = if tall { (420.0, 650.0, vec2(-400.0, 262.0)) } else { (820.0, 390.0, Vec2::ZERO) };
+    let ui = &if tall { ui.fill(w, h) } else { ui.fit(w) };
+    let r = window(ui, w, h, if smith { "Brannoc, the Weaponsmith" } else { "Orla, the Trader" });
     let mut tip = None;
     let gold = format!("{}", g.gold);
     let gw = ui.width(&gold, 20.0);
     ui.text(&gold, r.x + r.w - 28.0 - gw - 22.0, r.y + r.h - 16.0, 20.0, GOLD_TEXT);
     coin(ui, vec2(r.x + r.w - 38.0, r.y + r.h - 22.0));
-    ui.text("Wares (click to buy)", r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
-    ui.text("Your items (click to sell)", r.x + 424.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    let (rx, ry) = (r.x + 424.0 + d.x, r.y + d.y);
+    let verb = if tall { "tap" } else { "click" };
+    ui.text(&format!("Wares ({verb} to buy)"), r.x + 24.0, r.y + 66.0, 18.0, GOLD_TEXT);
+    ui.text(&format!("Your items ({verb} to sell)"), rx, ry + 66.0, 18.0, GOLD_TEXT);
     let stock = if smith { &g.smith_stock } else { &g.vendor_stock };
     let buy = item_column(ui, r.x + 24.0, r.y + 84.0, 372.0, 8, stock, &|i| Some(buy_price(i)), g.gold, &mut tip);
     // Every inventory slot as an icon; the price of the one under the pointer below.
     let mut over = None;
-    let sell = item_grid(ui, r.x + 424.0, r.y + 84.0, 10, crate::sim::INVENTORY_SIZE, &g.player.inventory, &mut tip, &mut over);
-    let line_y = r.y + 84.0 + 6.0 * 37.0 + 26.0;
+    let sell = item_grid(ui, rx, ry + 84.0, 10, crate::sim::INVENTORY_SIZE, &g.player.inventory, &mut tip, &mut over);
+    let line_y = ry + 84.0 + 6.0 * 37.0 + 26.0;
     match over.and_then(|i| g.player.inventory.get(i)) {
         Some(it) => {
-            ui.text(&it.name, r.x + 424.0, line_y, 17.0, rarity_color(it.rarity));
+            ui.text(&it.name, rx, line_y, 17.0, rarity_color(it.rarity));
             let t = format!("{}", sell_price(it));
             let tw = ui.width(&t, 17.0);
-            ui.text(&t, r.x + 424.0 + 370.0 - tw - 22.0, line_y, 17.0, GOLD_TEXT);
-            coin(ui, vec2(r.x + 424.0 + 370.0 - 12.0, line_y - 5.0));
+            ui.text(&t, rx + 370.0 - tw - 22.0, line_y, 17.0, GOLD_TEXT);
+            coin(ui, vec2(rx + 370.0 - 12.0, line_y - 5.0));
         }
-        None => ui.text("Hover an item to see what it fetches.", r.x + 424.0, line_y, 15.0, DIM),
+        None if !tall => ui.text("Hover an item to see what it fetches.", rx, line_y, 15.0, DIM),
+        None => {}
     }
-    ui.text("Stock changes each time you return to camp.", r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
+    let foot = if tall { "New stock on each return." } else { "Stock changes each time you return to camp." };
+    ui.text(foot, r.x + 24.0, r.y + r.h - 18.0, 16.0, DIM);
     show_tip(ui, tip);
     if let Some(i) = buy {
         if !g.buy_from(smith, i) {
