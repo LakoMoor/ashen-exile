@@ -40,6 +40,19 @@ miniquad_add_plugin({register_plugin(imports) {
 <script>
 const c = document.getElementById("glcanvas");
 c.addEventListener("contextmenu", e => e.preventDefault());
+// Phones: the first touch on the game takes the page fullscreen (where the browser
+// allows it), so address and tool bars stop eating the screen. Not when launched
+// from the home screen, which is fullscreen already.
+const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+if (matchMedia('(pointer: coarse)').matches && !standalone) {
+  c.addEventListener("touchend", () => {
+    const el = document.documentElement;
+    const go = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (go && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      try { const p = go.call(el, { navigationUI: "hide" }); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    }
+  }, { once: true });
+}
 window.addEventListener("load", () => load("./ashen-exile.wasm"));
 c.focus();
 </script>
