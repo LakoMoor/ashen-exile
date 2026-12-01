@@ -83,6 +83,7 @@ async fn main() {
     if let Some(sh) = &shot {
         saves = save::Saves::ephemeral();
         sh.setup(&mut game, &mut front, &mut panel, &mut show_map, &mut paused, &mut help);
+        map_act = (game.area.max(1) - 1) / ui::AREAS_PER_ACT + 1;
         camera = game.player.pos;
     }
 

@@ -735,7 +735,19 @@ pub fn area_name(area: u32) -> &'static str {
         "Drowned Steps",
         "Vashra's Maw",
     ];
-    NAMES[((area.max(1) - 1) as usize) % NAMES.len()]
+    // The second act walks the same kinds of ground further east, under its own names.
+    const ACT_TWO: [&str; 8] = [
+        "Sunken Bastion",
+        "Cinder Fields",
+        "Brinewater Fen",
+        "The Shedding Pits",
+        "Ossuary Road",
+        "Hollowmere Thicket",
+        "The Flooded Stair",
+        "Vashra's Lair",
+    ];
+    let i = (area.max(1) - 1) as usize;
+    if (i / 8) % 2 == 1 { ACT_TWO[i % 8] } else { NAMES[i % 8] }
 }
 
 /// Tab map: an automap in the manner of the classic action RPGs. Only ground the hero

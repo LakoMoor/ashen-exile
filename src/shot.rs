@@ -62,6 +62,7 @@ impl Shot {
             "vendor_buy" => { *panel = Panel::Vendor; g.gold = 120; crate::ui::pick_buy(2); }
             "stash" => *panel = Panel::Stash,
             "world" => *panel = Panel::Waypoint,
+            "world2" => { g.max_area = 16; g.enter_area(10); g.enemies.clear(); *panel = Panel::Waypoint; }
             "pause" => { g.enter_area(3); *paused = true; }
             "map" => {
                 g.enter_area(3);
