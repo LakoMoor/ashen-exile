@@ -59,9 +59,13 @@ pub struct Settings {
     pub shadows: bool,
     pub show_fps: bool,
     pub muted: bool,
+    /// Phone vibration on hits, level ups and death.
+    #[serde(default = "yes")]
+    pub vibration: bool,
 }
+fn yes() -> bool { true }
 impl Default for Settings {
-    fn default() -> Self { Self { volume: 0.7, shadows: true, show_fps: false, muted: false } }
+    fn default() -> Self { Self { volume: 0.7, shadows: true, show_fps: false, muted: false, vibration: true } }
 }
 
 /// Every character on this account plus the options. Version 3 of the save.

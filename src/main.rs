@@ -93,6 +93,7 @@ async fn main() {
         let save_ready = saves.update(&mut game, get_frame_time());
         audio.volume = saves.settings.volume;
         audio.muted = saves.settings.muted;
+        audio.vibration = saves.settings.vibration;
         show_fps = saves.settings.show_fps;
         renderer.shadows = saves.settings.shadows;
         // The camera follows the hero smoothly; it snaps on area changes.

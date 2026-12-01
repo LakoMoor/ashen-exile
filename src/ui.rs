@@ -1604,7 +1604,7 @@ fn section(ui: &Ui, r: Rect, title: &str, y: f32) {
 }
 
 pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
-    let r = window(ui, 560.0, 560.0, "Options");
+    let r = window(ui, 560.0, if crate::touch::enabled() { 594.0 } else { 560.0 }, "Options");
     let before = *s;
     section(ui, r, "Audio", r.y + 76.0);
     ui.text("Master volume", r.x + 30.0, r.y + 108.0, 18.0, WHITE);
@@ -1643,17 +1643,24 @@ pub fn options(ui: &Ui, s: &mut crate::save::Settings) -> bool {
     let mut sound = !s.muted;
     toggle("Sound (M)", r.y + 126.0, &mut sound);
     s.muted = !sound;
-    section(ui, r, "Graphics", r.y + 190.0);
-    toggle("Shadows", r.y + 202.0, &mut s.shadows);
-    toggle("Show FPS (F3)", r.y + 238.0, &mut s.show_fps);
-    section(ui, r, "Controls", r.y + 300.0);
+    // Phones get a vibration switch; everything below moves down to make room.
+    let o = if crate::touch::enabled() {
+        toggle("Vibration", r.y + 160.0, &mut s.vibration);
+        34.0
+    } else {
+        0.0
+    };
+    section(ui, r, "Graphics", r.y + 190.0 + o);
+    toggle("Shadows", r.y + 202.0 + o, &mut s.shadows);
+    toggle("Show FPS (F3)", r.y + 238.0 + o, &mut s.show_fps);
+    section(ui, r, "Controls", r.y + 300.0 + o);
     let keys = [
         ("Move", "WASD / LMB"), ("Fireball", "RMB"), ("Frost Nova / Leap Slam", "Q / E"),
         ("Dodge roll", "Space"), ("Flasks", "1 / 2"), ("Inventory · Gems · Passives", "I · G · P"),
         ("Character · Party", "C · O"), ("Map · World map · Portal", "Tab · U · T"),
     ];
     for (i, (k, v)) in keys.iter().enumerate() {
-        let y = r.y + 326.0 + i as f32 * 24.0;
+        let y = r.y + 326.0 + o + i as f32 * 24.0;
         ui.text(k, r.x + 30.0, y, 16.0, DIM);
         keycaps(ui, v, r.x + 300.0, y);
     }
