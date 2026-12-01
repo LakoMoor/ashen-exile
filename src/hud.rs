@@ -1220,11 +1220,22 @@ pub fn draw_portrait(ui: &Ui, g: &Game, map: bool) -> Option<TopTap> {
     // Boss bar across the screen under the top bar.
     if let Some(b) = g.enemies.iter().find(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle)) {
         let frac = (b.hp / b.max_hp).clamp(0.0, 1.0);
-        let (x, y, bw, bh) = (6.0 * u, l.top + 2.0 * u, w - 12.0 * u, 4.6 * u);
-        p.rect(x - 0.6 * u, y - 0.6 * u, bw + 1.2 * u, bh + 1.2 * u, BRONZE);
+        // Set below the globes' numbers, with a bronze rim, a lit edge on the
+        // fill, bronze end caps, and life as current / max at the right.
+        let (x, y, bw, bh) = (7.0 * u, l.top + 4.5 * u, w - 14.0 * u, 5.4 * u);
+        p.rect(x - 0.8 * u, y - 0.8 * u, bw + 1.6 * u, bh + 1.6 * u, rgb(14, 12, 10));
+        p.rect(x - 0.5 * u, y - 0.5 * u, bw + 1.0 * u, bh + 1.0 * u, BRONZE);
         p.rect(x, y, bw, bh, rgb(10, 9, 8));
-        p.shade(x, y, bw * frac, bh, rgb(122, 24, 30), rgb(64, 10, 16));
-        p.centered(BOSS_NAME, w / 2.0, y + bh * 0.78, 3.4 * u, rgb(232, 176, 108));
+        p.shade(x, y, bw * frac, bh, rgb(140, 28, 34), rgb(64, 10, 16));
+        p.rect(x, y, bw * frac, 0.4 * u, alpha(rgb(220, 110, 100), 0.7));
+        for cx in [x - 0.5 * u, x + bw + 0.5 * u] {
+            draw_poly(cx, y + bh / 2.0, 4, 1.8 * u, 45.0, BRONZE);
+            draw_circle(cx, y + bh / 2.0, 0.7 * u, rgb(170, 40, 28));
+        }
+        p.centered(BOSS_NAME, w / 2.0, y + bh * 0.76, 3.3 * u, rgb(236, 184, 116));
+        let life = format!("{:.0}", b.hp.ceil());
+        let lw = label_width(&life, 2.8 * u);
+        label(&life, x + bw - lw - 1.5 * u, y + bh * 0.74, 2.8 * u, rgb(236, 214, 180));
     }
     if g.message.1 > 0.0 {
         p.centered(&g.message.0, w / 2.0, l.top + 13.0 * u, 3.8 * u, Color::new(0.96, 0.86, 0.64, g.message.1.min(1.0)));
