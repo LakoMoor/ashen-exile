@@ -1976,7 +1976,9 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
     }
     // Forests: clusters of little inked trees, kept off the route, the
     // waypoints, their names and the region names.
-    let regions: Vec<(String, Vec2)> = ["Cinder Reach", "The Salt Fens", "Greywood"]
+    // Each act's sheet names its own lands; the lake is the middle name.
+    let names: [&str; 3] = if *act % 2 == 0 { ["Emberwaste", "The Black Mere", "Thornwold"] } else { ["Cinder Reach", "The Salt Fens", "Greywood"] };
+    let regions: Vec<(String, Vec2)> = names
         .iter()
         .enumerate()
         .map(|(i, n)| (n.to_string(), at((0.18 + i as f32 * 0.3, 0.14 + (i % 2) as f32 * 0.74))))
@@ -2010,7 +2012,7 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
         }
     }
     // Region names in faded ink.
-    for (i, name) in ["Cinder Reach", "The Salt Fens", "Greywood"].iter().enumerate() {
+    for (i, name) in names.iter().enumerate() {
         let p = at((0.18 + i as f32 * 0.3, 0.14 + (i % 2) as f32 * 0.74));
         let ink = if i == 1 { Color::new(0.75, 0.7, 0.58, 0.7) } else { Color::new(0.2, 0.15, 0.09, 0.55) };
         ui.text(name, p.x, p.y, 26.0, ink);
@@ -2101,7 +2103,7 @@ pub fn world_map(ui: &Ui, g: &Game, act: &mut u32, travel: bool, time: f32) -> O
     let c = Rect::new(r.x + 40.0, r.y + r.h - 110.0, 250.0, 80.0);
     ui.rect(c, Color::new(0.55, 0.45, 0.3, 0.95));
     ui.border(c, Color::new(0.2, 0.15, 0.09, 1.0));
-    for (k, l) in ["The Ashen Reach, as walked", "by exiles of the Ember Camp.", "Survey of the year of cinders."].iter().enumerate() {
+    for (k, l) in (if *act % 2 == 0 { ["The Emberwaste past the fens,", "as walked by exiles of the camp.", "Survey of the second year."] } else { ["The Ashen Reach, as walked", "by exiles of the Ember Camp.", "Survey of the year of cinders."] }).iter().enumerate() {
         ui.centered(l, c.x + c.w / 2.0, c.y + 24.0 + k as f32 * 20.0, 15.0, Color::new(0.2, 0.14, 0.08, 1.0));
     }
     let cp = vec2(r.x + r.w - 90.0, r.y + 90.0);
