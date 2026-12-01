@@ -311,6 +311,8 @@ async fn main() {
             hud::map_overlay(&view, &game, time);
         } else if !touch::portrait() {
             hud::minimap(&view, &game, time);
+        } else if panel == Panel::None && !paused && !help {
+            hud::minimap_portrait(&view, &game, time);
         }
         let (asked, map_click) = if touch::portrait() {
             hud::set_quiet(panel != Panel::None || paused || help || show_map);

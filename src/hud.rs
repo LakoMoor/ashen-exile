@@ -845,12 +845,29 @@ pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
     let size = (h * 0.24).min(w * 0.2);
     let k = h / 1125.0;
     let r = Rect::new(w - size - 14.0 * k, 14.0 * k, size, size);
+    minimap_in(v, g, time, r, k, true);
+}
+
+/// Phones: a small automap under the mana globe, no name under it (the top bar
+/// already names the area). Hidden while the boss bar holds the top.
+pub fn minimap_portrait(v: &crate::render::View, g: &Game, time: f32) {
+    if g.enemies.iter().any(|e| e.kind == Kind::Boss && !matches!(e.ai, Ai::Idle)) {
+        return;
+    }
+    let l = crate::touch::layout();
+    let u = l.u;
+    let size = 25.0 * u;
+    let r = Rect::new(screen_width() - size - 3.0 * u, l.top + 19.0 * u, size, size * 0.8);
+    minimap_in(v, g, time, r, u * 0.22, false);
+}
+
+fn minimap_in(v: &crate::render::View, g: &Game, time: f32, r: Rect, k: f32, labels: bool) {
     draw_rectangle(r.x - 6.0 * k, r.y - 6.0 * k, r.w + 12.0 * k, r.h + 12.0 * k, rgb(12, 11, 10));
     draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.02, 0.03, 0.05, 0.78));
     // The clip is in framebuffer pixels; the UI is in logical ones.
     let dpi = macroquad::miniquad::window::dpi_scale();
     unsafe { get_internal_gl() }.quad_gl.scissor(Some(((r.x * dpi) as i32, (r.y * dpi) as i32, (r.w * dpi) as i32, (r.h * dpi) as i32)));
-    automap(v, g, time, r.center(), 0.16, k * 1.1, false);
+    automap(v, g, time, r.center(), if labels { 0.16 } else { 0.11 }, k * 1.1, false);
     unsafe { get_internal_gl() }.quad_gl.scissor(None);
     let p = Pen { o: Vec2::ZERO, k: 1.0 };
     draw_rectangle_lines(r.x - 3.0 * k, r.y - 3.0 * k, r.w + 6.0 * k, r.h + 6.0 * k, 4.0 * k, BRONZE);
@@ -858,6 +875,9 @@ pub fn minimap(v: &crate::render::View, g: &Game, time: f32) {
     for (x, y) in [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)] {
         draw_poly(x, y, 4, 9.0 * k, 45.0, BRONZE);
         draw_circle(x, y, 3.5 * k, rgb(170, 40, 28));
+    }
+    if !labels {
+        return;
     }
     let name = area_name(g.area);
     let size_t = 24.0 * k;
