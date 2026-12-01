@@ -1094,6 +1094,13 @@ fn round_button(c: Vec2, r: f32, held: bool, draw: impl Fn(Pen, f32, f32, f32)) 
 pub fn aim_marker(v: &crate::render::View, at: Vec2) {
     let c = v.screen(at, 0.0);
     let k = v.zoom;
+    // A bobbing chevron over the head reads even when the body hides the ring.
+    let bob = (get_time() as f32 * 4.0).sin() * 4.0 * k;
+    let t = v.screen(at, 2.6) + vec2(0.0, bob);
+    let (hw, hh) = (11.0 * k, 12.0 * k);
+    draw_triangle(t + vec2(-hw - 2.0 * k, -2.0 * k), t + vec2(hw + 2.0 * k, -2.0 * k), t + vec2(0.0, hh + 3.0 * k), alpha(BLACK, 0.6));
+    draw_triangle(t + vec2(-hw, 0.0), t + vec2(hw, 0.0), t + vec2(0.0, hh), rgb(255, 214, 120));
+    draw_triangle(t + vec2(-hw * 0.45, 0.0), t + vec2(hw * 0.45, 0.0), t + vec2(0.0, hh * 0.45), rgb(255, 245, 210));
     let spin = get_time() as f32 * 1.6;
     let (rx, ry) = (44.0 * k, 22.0 * k);
     for i in 0..4 {
