@@ -1058,7 +1058,7 @@ pub enum PauseChoice {
 /// Pause menu. `confirm` asks twice before wiping the character.
 pub fn pause(ui: &Ui, g: &Game) -> Option<PauseChoice> {
     let r = window(ui, 420.0, 340.0, "PAUSED");
-    ui.centered(&format!("Level {}   {}   {} kills", g.player.level, crate::hud::area_name(g.area), g.kills), ui.w / 2.0, r.y + 70.0, 19.0, DIM);
+    ui.centered(&format!("Level {}  ·  {}  ·  {} kills", g.player.level, crate::hud::area_name(g.area), g.kills), ui.w / 2.0, r.y + 70.0, 19.0, DIM);
     let x = r.x + 70.0;
     let mut out = None;
     if ui.button(Rect::new(x, r.y + 96.0, 280.0, 46.0), "Resume (Esc)") {
