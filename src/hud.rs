@@ -346,7 +346,13 @@ fn cooldown(p: Pen, x: f32, y: f32, w: f32, left: f32, total: f32) {
 fn keycap(p: Pen, x: f32, y: f32, key: &str) {
     p.rect(x - 13.0, y - 9.0, 26.0, 19.0, rgb(14, 12, 11));
     p.bevel(x - 13.0, y - 9.0, 26.0, 19.0);
-    p.centered(key, x, y + 7.0, 19.0, PARCHMENT);
+    if key == "1" {
+        // The small-caps face draws 1 like I.
+        let c = p.at(x, y);
+        crate::ui::one(1.0, c, 7.0 * p.k, PARCHMENT);
+    } else {
+        p.centered(key, x, y + 7.0, 19.0, PARCHMENT);
+    }
 }
 
 /// Little mouse with one button highlighted (0 left, 1 middle, 2 right).

@@ -1470,6 +1470,16 @@ pub fn party(ui: &Ui, g: &Game) {
 
 /// Options window. Returns true when something changed.
 /// Keys drawn on small caps, with "/" and "·" left as plain separators.
+/// A hand-drawn digit one with a flag and foot, `h` half its height, in UI units.
+pub fn one(s: f32, c: Vec2, h: f32, col: Color) {
+    let w = 1.6 * s;
+    let p = |x: f32, y: f32| vec2((c.x + x) * s, (c.y + y) * s);
+    let ln = |a: Vec2, b: Vec2| draw_line(a.x, a.y, b.x, b.y, w, col);
+    ln(p(0.5, -h), p(0.5, h));
+    ln(p(0.5, -h), p(-h * 0.45, -h * 0.5));
+    ln(p(-h * 0.4, h), p(h * 0.5, h));
+}
+
 fn keycaps(ui: &Ui, keys: &str, x0: f32, y: f32) -> f32 {
     let mut x = x0;
     for part in keys.split(' ').filter(|p| !p.is_empty()) {
@@ -1482,7 +1492,12 @@ fn keycaps(ui: &Ui, keys: &str, x0: f32, y: f32) -> f32 {
         let cap = Rect::new(x, y - 15.0, w, 20.0);
         ui.grad(cap, Color::new(0.2, 0.18, 0.16, 1.0), Color::new(0.08, 0.07, 0.06, 1.0));
         ui.border(cap, Color::new(0.5, 0.42, 0.3, 1.0));
-        ui.text(part, x + 6.0, y, 14.0, WHITE);
+        if part == "1" {
+            // The small-caps face draws 1 like I, so the digit is inked by hand.
+            one(ui.s, vec2(cap.x + cap.w / 2.0, cap.y + cap.h / 2.0), 6.5, WHITE);
+        } else {
+            ui.text(part, x + 6.0, y, 14.0, WHITE);
+        }
         x += w + 6.0;
     }
     x - x0
