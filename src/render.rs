@@ -212,7 +212,25 @@ struct Biome {
     moss_chance: f32,
 }
 
+/// The second act's lands are the same kinds of ground, scorched: darker, with a
+/// reddish cast in earth and stone and a murkier sea.
 fn biome(area: u32) -> Biome {
+    let b = zone_biome(area);
+    if area == crate::sim::TOWN || ((area - 1) / 8) % 2 == 0 {
+        return b;
+    }
+    let burn = |c: Color| Color::new((c.r * 0.86 + 0.03).min(1.0), c.g * 0.78, c.b * 0.72, c.a);
+    Biome {
+        sand: burn(b.sand),
+        outside: burn(b.outside),
+        stone: b.stone.map(burn),
+        moss: b.moss.map(|c| Color::new(c.r * 0.8, c.g * 0.7, c.b * 0.6, c.a)),
+        sea: Color::new(b.sea.r * 0.7 + 0.04, b.sea.g * 0.55, b.sea.b * 0.55, b.sea.a),
+        moss_chance: b.moss_chance * 0.6,
+    }
+}
+
+fn zone_biome(area: u32) -> Biome {
     let base = Biome {
         sand: rgb(126, 117, 103),
         outside: rgb(120, 116, 104),
