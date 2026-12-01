@@ -50,6 +50,7 @@ impl Shot {
             "camp_south" => { g.player.pos = vec2(18.0, 26.0); }
             "gate_camp" => { g.player.pos = vec2(31.0, 17.0); }
             "inventory" => *panel = Panel::Inventory,
+            "inventory_pick" => { *panel = Panel::Inventory; crate::ui::pick(2); }
             "gems" => *panel = Panel::Gems,
             "passives" => *panel = Panel::Passives,
             "character" => *panel = Panel::Character,

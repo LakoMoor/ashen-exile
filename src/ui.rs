@@ -25,6 +25,7 @@ const GOLD_TEXT: Color = Color::new(0.86, 0.72, 0.45, 1.0);
 const DIM: Color = Color::new(0.62, 0.58, 0.54, 1.0);
 
 /// UI is laid out on a canvas about 720 units tall and scaled to the window.
+#[derive(Clone, Copy)]
 pub struct Ui {
     pub s: f32,
     pub w: f32,
@@ -584,6 +585,16 @@ fn item_tip(ui: &Ui, it: &Item, compare: Option<&Option<Item>>) {
     ui.tooltip(&it.name, rarity_color(it.rarity), &lines);
 }
 
+thread_local! {
+    /// Backpack slot picked by a tap on a touch screen.
+    static PICKED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Picks a backpack slot as if tapped (screenshot staging).
+pub fn pick(i: usize) {
+    PICKED.with(|c| c.set(Some(i)));
+}
+
 pub fn inventory(ui: &Ui, g: &mut Game) {
     let r = docked(ui, true, "Inventory");
     let mut tip: Option<(Item, Option<Option<Item>>)> = None;
@@ -638,6 +649,10 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
     let gy = r.y + r.h - 5.0 * cell - 44.0;
     let mut equip = None;
     let mut discard = None;
+    // With touch there is no hover or right button: a tap picks an item (showing
+    // its tooltip) and buttons in the footer equip or discard it.
+    let touch = crate::touch::enabled();
+    let mut picked = PICKED.with(|c| c.get()).filter(|&i| i < g.player.inventory.len());
     for i in 0..crate::sim::INVENTORY_SIZE {
         let b = Rect::new(gx + (i % 12) as f32 * cell, gy + (i / 12) as f32 * cell, cell - 1.0, cell - 1.0);
         let item = g.player.inventory.get(i);
@@ -647,20 +662,52 @@ pub fn inventory(ui: &Ui, g: &mut Game) {
             let rc = rarity_color(it.rarity);
             ui.grad(Rect::new(b.x + 1.0, b.y + 1.0, b.w - 2.0, b.h - 2.0), Color::new(0.03, 0.04, 0.07, 1.0), Color::new(rc.r * 0.16, rc.g * 0.16, rc.b * 0.2 + 0.04, 1.0));
             item_glyph(ui, b, it);
-            if over {
+            if touch {
+                if over && ui.left {
+                    picked = if picked == Some(i) { None } else { Some(i) };
+                }
+            } else if over {
                 let k = SLOTS.iter().position(|&s| s == it.slot).unwrap_or(0);
                 tip = Some((it.clone(), Some(g.player.equipped[k].clone())));
                 if ui.left { equip = Some(i); }
                 if ui.right { discard = Some(i); }
             }
         }
-        ui.border(b, if over && item.is_some() { GOLD_TEXT } else { Color::new(0.12, 0.13, 0.16, 1.0) });
+        let lit = if touch { picked == Some(i) } else { over && item.is_some() };
+        ui.border(b, if lit { GOLD_TEXT } else { Color::new(0.12, 0.13, 0.16, 1.0) });
     }
     ui.text(&format!("{} gold", g.gold), gx, r.y + r.h - 16.0, 16.0, GOLD_TEXT);
-    let hint = "LMB equip  ·  RMB discard";
-    ui.text(hint, r.x + r.w - ui.width(hint, 15.0) - 14.0, r.y + r.h - 16.0, 15.0, DIM);
+    if touch {
+        match picked.and_then(|i| g.player.inventory.get(i).map(|it| (i, it))) {
+            Some((i, it)) => {
+                let k = SLOTS.iter().position(|&s| s == it.slot).unwrap_or(0);
+                tip = Some((it.clone(), Some(g.player.equipped[k].clone())));
+                let bw = 92.0;
+                let by = r.y + r.h - 38.0;
+                if ui.button(Rect::new(r.x + r.w - 2.0 * bw - 22.0, by, bw, 28.0), "Equip") {
+                    equip = Some(i);
+                }
+                if ui.button(Rect::new(r.x + r.w - bw - 12.0, by, bw, 28.0), "Discard") {
+                    discard = Some(i);
+                }
+            }
+            None => {
+                let hint = "Tap an item to inspect it";
+                ui.text(hint, r.x + r.w - ui.width(hint, 15.0) - 14.0, r.y + r.h - 16.0, 15.0, DIM);
+            }
+        }
+        if equip.is_some() || discard.is_some() {
+            picked = None;
+        }
+        PICKED.with(|c| c.set(picked));
+    } else {
+        let hint = "LMB equip  ·  RMB discard";
+        ui.text(hint, r.x + r.w - ui.width(hint, 15.0) - 14.0, r.y + r.h - 16.0, 15.0, DIM);
+    }
     if let Some((it, cmp)) = tip {
-        item_tip(ui, &it, cmp.as_ref());
+        // A tapped item's tooltip stands over the backpack, not under the finger.
+        let anchored = Ui { mouse: vec2(r.x + 4.0, gy - 6.0), ..*ui };
+        item_tip(if touch { &anchored } else { ui }, &it, cmp.as_ref());
     }
     if let Some(i) = equip {
         g.equip(i);
