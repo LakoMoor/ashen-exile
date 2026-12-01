@@ -523,7 +523,11 @@ pub fn draw(ui: &Ui, g: &Game, map: bool) -> (Option<Panel>, bool) {
         tc.circle(1000.0, 25.0, 10.0, GOLD);
         tc.circle(1000.0, 25.0, 5.0, rgb(50, 36, 18));
         tc.centered(BOSS_NAME, 1000.0, 70.0, 28.0, rgb(232, 176, 108));
-        tc.text(&format!("{:.0}", b.hp.ceil()), 1330.0, 34.0, 20.0, PARCHMENT);
+        // Life inside the bar at its right end, as current / max.
+        let life = format!("{:.0} / {:.0}", b.hp.ceil(), b.max_hp);
+        let lw = label_width(&life, 18.0 * tc.k) / tc.k;
+        tc.text(&life, 1360.0 - lw + 1.0, 69.0, 18.0, alpha(BLACK, 0.8));
+        tc.text(&life, 1360.0 - lw, 68.0, 18.0, rgb(236, 214, 180));
         tc.circle(962.0, 100.0, 9.0, rgb(214, 70, 50));
         tc.text("Naga", 980.0, 108.0, 22.0, PARCHMENT);
         let mut states = vec![];
