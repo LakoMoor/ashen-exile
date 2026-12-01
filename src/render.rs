@@ -550,6 +550,8 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
     }
 
     // Trees, ruins, graves and braziers along the way.
+    let zone = if key.0 == crate::sim::TOWN { 0 } else { (key.0 - 1) % 8 };
+    let weeping = zone == 5 || zone == 2;
     let mut fires = vec![];
     for (n, (p, kind, sz)) in level.props(seed).into_iter().enumerate() {
         let k = 80_000 + n as u32 * 29;
@@ -575,6 +577,24 @@ fn build_terrain(key: (u32, u32)) -> Terrain {
                     let tip = mid + vec3(a.cos() * len * 0.5 + (r(k + 20 + j) - 0.5) * 0.6, len * 0.45, a.sin() * len * 0.5);
                     b.limb(from, mid, 0.07 * sz, 0.04 * sz, 4, bark, PLAIN);
                     b.limb(mid, tip, 0.04 * sz, 0.0, 3, bark, PLAIN);
+                    // The Weeping Woods (and some marsh trees) trail curtains of
+                    // grey-green moss from their boughs.
+                    if weeping && (zone == 5 || j % 2 == 0) {
+                        for q in 0..3u32 {
+                            let t = 0.35 + q as f32 * 0.25;
+                            let hang = mid.lerp(tip, t) + vec3(0.0, -0.02, 0.0);
+                            let drop = (0.9 + r(k + 40 + j * 3 + q) * 1.3) * sz * (1.0 - t * 0.4);
+                            let sway = vec3(r(k + 60 + j + q) - 0.5, 0.0, r(k + 70 + j + q) - 0.5) * 0.25;
+                            let moss = [rgb(70, 84, 54), rgb(80, 92, 60), rgb(60, 74, 48)][(j + q) as usize % 3];
+                            let end = hang + vec3(0.0, -drop, 0.0) + sway;
+                            // A ribbon turned to the camera and lit from above, so it reads
+                            // as soft moss rather than a dark stake.
+                            let side = vec3(1.0, 0.0, -1.0).normalize() * 0.09 * sz;
+                            let midp = hang.lerp(end, 0.55) + sway * 0.3;
+                            b.quad([hang - side, hang + side, midp + side * 0.8, midp - side * 0.8], [Vec2::ZERO; 4], Vec3::Y, moss, PLAIN);
+                            b.quad([midp - side * 0.8, midp + side * 0.8, end + side * 0.15, end - side * 0.15], [Vec2::ZERO; 4], Vec3::Y, moss, PLAIN);
+                        }
+                    }
                 }
             }
             Prop::Pillar => {
